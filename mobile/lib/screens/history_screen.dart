@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import '../models.dart';
 import '../services/attendance_service.dart';
 
+String _capitalize(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
 /// Личная история посещаемости за текущий и предыдущие месяцы.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -28,7 +30,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = toBeginningOfSentenceCase(DateFormat('LLLL yyyy', 'ru').format(_month)) ?? '';
+    final title = _capitalize(DateFormat('LLLL yyyy', 'ru').format(_month));
     final now = DateTime.now();
     final isCurrent = _month.year == now.year && _month.month == now.month;
 
@@ -107,7 +109,7 @@ class _DayCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
-              child: Text(toBeginningOfSentenceCase(DateFormat('EEEE, d MMMM', 'ru').format(date)) ?? day,
+              child: Text(_capitalize(DateFormat('EEEE, d MMMM', 'ru').format(date)),
                   style: Theme.of(context).textTheme.titleSmall),
             ),
             Text('${worked.inHours}:${(worked.inMinutes % 60).toString().padLeft(2, '0')} ч'),
