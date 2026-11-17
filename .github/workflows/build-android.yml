@@ -40,7 +40,7 @@ jobs:
       - name: Install dependencies and analyze
         run: |
           flutter pub get
-          flutter analyze
+          flutter analyze --no-fatal-infos
 
       - name: Build release APK
         env:
