@@ -1,0 +1,120 @@
+// Edge Function: управление сотрудниками (только для завуча)
+// POST { action: "create", email, password, full_name, role }
+// POST { action: "set_active", user_id, is_active }
+// POST { action: "reset_password", user_id, password }
+//
+// Создание пользователей требует service_role-ключа, поэтому выполняется на сервере.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
+
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const userClient = createClient(url, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+
+  // Проверяем, что вызывающий — активный завуч
+  const { data: authData, error: authError } = await userClient.auth.getUser();
+  if (authError || !authData.user) return json({ error: "UNAUTHORIZED" }, 401);
+
+  const { data: caller } = await admin
+    .from("users")
+    .select("id, school_id, role, is_active")
+    .eq("id", authData.user.id)
+    .single();
+  if (!caller || caller.role !== "admin" || !caller.is_active) {
+    return json({ error: "FORBIDDEN" }, 403);
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "BAD_REQUEST" }, 400);
+  }
+
+  const assertSameSchool = async (userId: string) => {
+    const { data } = await admin.from("users").select("school_id").eq("id", userId).single();
+    return data?.school_id === caller.school_id;
+  };
+
+  switch (body.action) {
+    case "create": {
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const password = String(body.password ?? "");
+      const fullName = String(body.full_name ?? "").trim();
+      const role = body.role === "admin" ? "admin" : "teacher";
+      if (!email || password.length < 8 || !fullName) {
+        return json({ error: "VALIDATION", message: "Укажите email, ФИО и пароль не короче 8 символов" }, 400);
+      }
+
+      const { data: created, error } = await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName },
+      });
+      if (error || !created.user) return json({ error: "CREATE_FAILED", message: error?.message }, 400);
+
+      const { error: insertError } = await admin.from("users").insert({
+        id: created.user.id,
+        school_id: caller.school_id,
+        full_name: fullName,
+        email,
+        role,
+      });
+      if (insertError) {
+        await admin.auth.admin.deleteUser(created.user.id);
+        return json({ error: "CREATE_FAILED", message: insertError.message }, 400);
+      }
+      return json({ id: created.user.id });
+    }
+
+    case "set_active": {
+      const userId = String(body.user_id ?? "");
+      const isActive = Boolean(body.is_active);
+      if (userId === caller.id) return json({ error: "CANNOT_DEMOTE_SELF" }, 400);
+      if (!(await assertSameSchool(userId))) return json({ error: "FORBIDDEN" }, 403);
+
+      const { error } = await admin.from("users").update({ is_active: isActive }).eq("id", userId);
+      if (error) return json({ error: "UPDATE_FAILED", message: error.message }, 400);
+      // Деактивированный сотрудник не может войти в систему
+      await admin.auth.admin.updateUserById(userId, { ban_duration: isActive ? "none" : "876000h" });
+      return json({ ok: true });
+    }
+
+    case "reset_password": {
+      const userId = String(body.user_id ?? "");
+      const password = String(body.password ?? "");
+      if (password.length < 8) return json({ error: "VALIDATION", message: "Пароль не короче 8 символов" }, 400);
+      if (!(await assertSameSchool(userId))) return json({ error: "FORBIDDEN" }, 403);
+      const { error } = await admin.auth.admin.updateUserById(userId, { password });
+      if (error) return json({ error: "UPDATE_FAILED", message: error.message }, 400);
+      return json({ ok: true });
+    }
+
+    default:
+      return json({ error: "UNKNOWN_ACTION" }, 400);
+  }
+});
