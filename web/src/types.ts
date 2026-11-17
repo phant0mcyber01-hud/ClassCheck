@@ -1,0 +1,75 @@
+export type Role = "teacher" | "admin";
+export type EventType = "check_in" | "check_out";
+export type PresenceStatus = "in_school" | "late" | "absent" | "finished";
+
+export interface School {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  radius_meters: number;
+  work_start_time: string;
+  timezone: string;
+}
+
+export interface Profile {
+  id: string;
+  school_id: string | null;
+  full_name: string;
+  email: string | null;
+  role: Role;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AttendanceLog {
+  id: string;
+  user_id: string;
+  event_type: EventType;
+  server_timestamp: string;
+  client_lat: number | null;
+  client_lng: number | null;
+  distance_to_school: number | null;
+  is_manual: boolean;
+  is_annulled: boolean;
+  edited_by: string | null;
+  edit_reason: string | null;
+  edited_at: string | null;
+  created_at: string;
+}
+
+export interface LogHistory {
+  id: string;
+  log_id: string;
+  action: "create" | "update" | "annul";
+  old_timestamp: string | null;
+  new_timestamp: string | null;
+  old_event_type: EventType | null;
+  new_event_type: EventType | null;
+  reason: string;
+  edited_by: string;
+  edited_at: string;
+}
+
+export interface PresenceRow {
+  user_id: string;
+  full_name: string;
+  role: Role;
+  status: PresenceStatus;
+  first_in: string | null;
+  last_out: string | null;
+  last_event: EventType | null;
+  is_late: boolean;
+}
+
+export interface TimesheetRow {
+  user_id: string;
+  full_name: string;
+  work_date: string;
+  first_in: string | null;
+  last_out: string | null;
+  worked_minutes: number;
+  has_manual: boolean;
+}
+
+export const EDIT_REASONS = ["Забыл телефон", "Разрядился аккумулятор", "Сбой датчика GPS"];

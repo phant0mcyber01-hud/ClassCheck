@@ -13,6 +13,7 @@ Thumbs.db
 # Node / web
 node_modules/
 web/dist/
+*.tsbuildinfo
 
 # Flutter / Dart
 mobile/.dart_tool/
