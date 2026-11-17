@@ -28,7 +28,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = toBeginningOfSentenceCase(DateFormat('LLLL yyyy', 'ru').format(_month));
+    final title = toBeginningOfSentenceCase(DateFormat('LLLL yyyy', 'ru').format(_month)) ?? '';
     final now = DateTime.now();
     final isCurrent = _month.year == now.year && _month.month == now.month;
 
@@ -107,7 +107,7 @@ class _DayCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
-              child: Text(toBeginningOfSentenceCase(DateFormat('EEEE, d MMMM', 'ru').format(date)),
+              child: Text(toBeginningOfSentenceCase(DateFormat('EEEE, d MMMM', 'ru').format(date)) ?? day,
                   style: Theme.of(context).textTheme.titleSmall),
             ),
             Text('${worked.inHours}:${(worked.inMinutes % 60).toString().padLeft(2, '0')} ч'),

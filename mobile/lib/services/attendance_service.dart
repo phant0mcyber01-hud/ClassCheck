@@ -90,7 +90,7 @@ class AttendanceService {
       try {
         final remaining = deadline.difference(DateTime.now());
         final pos = await Geolocator.getCurrentPosition(
-          locationSettings: AndroidSettings(accuracy: LocationAccuracy.best, forceLocationManager: false),
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.best),
         ).timeout(remaining > const Duration(seconds: 2) ? remaining : const Duration(seconds: 2));
         fixes.add(pos);
       } on TimeoutException {
