@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ExcelJS from "exceljs";
+import { motion } from "framer-motion";
+import {
+  Ban,
+  Calendar,
+  Edit3,
+  FileDown,
+  FileSpreadsheet,
+  LayoutGrid,
+  List,
+  Loader2,
+  Plus,
+  X,
+} from "lucide-react";
 import { useAuth } from "../auth";
 import { HistoryModal, LogEditModal, type EditModalMode } from "../components/LogAuditModal";
+import { Avatar, PageTransition, cn } from "../components/ui";
 import { supabase } from "../supabase";
 import type { AttendanceLog, Profile, TimesheetRow } from "../types";
 import { daysBetween, formatMinutes, formatTime, humanError, monthBounds, todayInTz } from "../utils";
@@ -212,14 +226,19 @@ export default function TimesheetPage() {
   }
 
   return (
-    <div>
+    <PageTransition>
       <div className="page-header">
-        <h1>Электронный табель</h1>
+        <div>
+          <h1>Электронный табель</h1>
+          <div className="muted small mt-0.5">Сводка отработанного времени по дням и выгрузка отчётов</div>
+        </div>
         <div className="actions">
-          <button onClick={exportCsv} disabled={loading || rows.length === 0}>
+          <button type="button" onClick={exportCsv} disabled={loading || rows.length === 0}>
+            <FileDown className="h-4 w-4" />
             Экспорт CSV
           </button>
-          <button className="primary" onClick={exportXlsx} disabled={loading || exporting}>
+          <button type="button" className="primary" onClick={exportXlsx} disabled={loading || exporting}>
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
             {exporting ? "Формирование…" : "Скачать Excel (.xlsx)"}
           </button>
         </div>
@@ -252,7 +271,7 @@ export default function TimesheetPage() {
             }}
           />
         </label>
-        <label>
+        <label className="min-w-[200px]">
           Сотрудник
           <select value={userId} onChange={(e) => setUserId(e.target.value)}>
             <option value="">Вся школа</option>
@@ -263,17 +282,38 @@ export default function TimesheetPage() {
             ))}
           </select>
         </label>
-        <div className="actions">
-          <button className={viewMode === "matrix" ? "primary" : ""} onClick={() => setViewMode("matrix")}>
+
+        <div className="ml-auto inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-700 dark:bg-slate-800/80">
+          <button
+            type="button"
+            onClick={() => setViewMode("matrix")}
+            className={cn(
+              "sm border-0 px-3 py-1.5",
+              viewMode === "matrix"
+                ? "bg-white text-emerald-700 shadow-sm dark:bg-slate-900 dark:text-emerald-300"
+                : "bg-transparent text-slate-600 hover:bg-transparent dark:text-slate-300",
+            )}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
             Сетка по дням
           </button>
-          <button className={viewMode === "list" ? "primary" : ""} onClick={() => setViewMode("list")}>
+          <button
+            type="button"
+            onClick={() => setViewMode("list")}
+            className={cn(
+              "sm border-0 px-3 py-1.5",
+              viewMode === "list"
+                ? "bg-white text-emerald-700 shadow-sm dark:bg-slate-900 dark:text-emerald-300"
+                : "bg-transparent text-slate-600 hover:bg-transparent dark:text-slate-300",
+            )}
+          >
+            <List className="h-3.5 w-3.5" />
             Список (приход/уход)
           </button>
         </div>
       </div>
 
-      {error && <div className="error" style={{ marginBottom: 14 }}>{error}</div>}
+      {error && <div className="error">{error}</div>}
 
       {viewMode === "matrix" ? (
         <div className="table-wrap matrix">
@@ -293,13 +333,13 @@ export default function TimesheetPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={days.length + 3} className="muted">
+                  <td colSpan={days.length + 3} className="muted py-8 text-center">
                     Загрузка…
                   </td>
                 </tr>
               ) : displayedUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={days.length + 3} className="muted">
+                  <td colSpan={days.length + 3} className="muted py-8 text-center">
                     Нет данных за период
                   </td>
                 </tr>
@@ -310,7 +350,10 @@ export default function TimesheetPage() {
                   return (
                     <tr key={u.id}>
                       <td className="sticky">
-                        <strong>{u.full_name}</strong>
+                        <div className="flex items-center gap-2">
+                          <Avatar name={u.full_name} role={u.role} size="sm" />
+                          <strong className="truncate text-slate-900 dark:text-white">{u.full_name}</strong>
+                        </div>
                       </td>
                       {days.map((d) => {
                         const r = byUserDay.get(`${u.id}:${d}`);
@@ -321,6 +364,7 @@ export default function TimesheetPage() {
                         return (
                           <td key={d} className="day-col">
                             <button
+                              type="button"
                               className="cell-btn"
                               onClick={() => openCell(u, d)}
                               title={
@@ -329,15 +373,21 @@ export default function TimesheetPage() {
                                   : "Нажмите, чтобы добавить отметку"
                               }
                             >
-                              <span>{r ? formatMinutes(r.worked_minutes) : "·"}</span>
-                              {r?.has_manual && <span className="cell-manual">✎</span>}
+                              <span className={r ? "font-medium text-slate-800 dark:text-slate-100" : "text-slate-300 dark:text-slate-600"}>
+                                {r ? formatMinutes(r.worked_minutes) : "·"}
+                              </span>
+                              {r?.has_manual && (
+                                <span className="cell-manual inline-flex items-center">
+                                  <Edit3 className="h-2.5 w-2.5" />
+                                </span>
+                              )}
                             </button>
                           </td>
                         );
                       })}
-                      <td>{workedDays}</td>
-                      <td>
-                        <strong>{formatMinutes(totalMin)}</strong>
+                      <td className="tabular-nums font-medium">{workedDays}</td>
+                      <td className="tabular-nums">
+                        <strong className="text-emerald-700 dark:text-emerald-300">{formatMinutes(totalMin)}</strong>
                       </td>
                     </tr>
                   );
@@ -362,13 +412,13 @@ export default function TimesheetPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="muted">
+                  <td colSpan={6} className="muted py-8 text-center">
                     Загрузка…
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="muted">
+                  <td colSpan={6} className="muted py-8 text-center">
                     Записей за период нет
                   </td>
                 </tr>
@@ -379,25 +429,30 @@ export default function TimesheetPage() {
                   return (
                     <tr key={`${r.user_id}:${d}`}>
                       <td>
-                        <strong>{r.full_name}</strong>
+                        <div className="flex items-center gap-2.5">
+                          <Avatar name={r.full_name} role={u?.role} size="sm" />
+                          <strong>{r.full_name}</strong>
+                        </div>
                       </td>
-                      <td>{d.split("-").reverse().join(".")}</td>
-                      <td>{formatTime(r.first_in, tz)}</td>
-                      <td>{formatTime(r.last_out, tz)}</td>
-                      <td>
+                      <td className="tabular-nums">{d.split("-").reverse().join(".")}</td>
+                      <td className="tabular-nums">{formatTime(r.first_in, tz)}</td>
+                      <td className="tabular-nums">{formatTime(r.last_out, tz)}</td>
+                      <td className="tabular-nums">
                         <strong>{formatMinutes(r.worked_minutes)}</strong>
                       </td>
                       <td>
                         {r.has_manual ? (
                           <button
+                            type="button"
                             className="badge-btn"
                             onClick={() => u && openCell(u, d)}
                             title="Посмотреть историю изменений"
                           >
-                            ✎ Ручная правка
+                            <Edit3 className="h-3 w-3" />
+                            Ручная правка
                           </button>
                         ) : (
-                          <button className="sm" onClick={() => u && openCell(u, d)}>
+                          <button type="button" className="sm" onClick={() => u && openCell(u, d)}>
                             Подробнее
                           </button>
                         )}
@@ -411,77 +466,112 @@ export default function TimesheetPage() {
         </div>
       )}
 
-      <div className="muted small" style={{ marginTop: 10 }}>
-        Нажмите на любую ячейку, чтобы увидеть отметки за день, просмотреть историю ручных правок (✎) или внести корректировку.
+      <div className="muted small flex items-center gap-1.5">
+        <Edit3 className="h-3.5 w-3.5 text-amber-500" />
+        <span>
+          Нажмите на любую ячейку, чтобы увидеть отметки за день, просмотреть историю ручных правок или внести
+          корректировку.
+        </span>
       </div>
 
       {cellModal && (
-        <div className="modal-backdrop" onClick={() => setCellModal(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="modal-backdrop"
+          onClick={() => setCellModal(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 360, damping: 28 }}
+            className="modal"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <h2>
+                <Calendar className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                 {cellModal.user.full_name} — {cellModal.day.split("-").reverse().join(".")}
               </h2>
-              <button className="sm" onClick={() => setCellModal(null)}>
-                ✕
+              <button type="button" className="sm" onClick={() => setCellModal(null)} aria-label="Закрыть">
+                <X className="h-4 w-4" />
               </button>
             </div>
 
             {cellLoading ? (
-              <div className="muted">Загрузка отметок…</div>
+              <div className="muted flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Загрузка отметок…
+              </div>
             ) : cellModal.logs.length === 0 ? (
               <div className="muted">За этот день отметок нет.</div>
             ) : (
-              cellModal.logs.map((l) => (
-                <div
-                  key={l.id}
-                  className="card"
-                  style={{ padding: "10px 12px", opacity: l.is_annulled ? 0.55 : 1 }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <div>
-                      <strong>{l.event_type === "check_in" ? "Приход" : "Уход"}</strong> —{" "}
-                      {formatTime(l.server_timestamp, tz)}
-                      {l.is_annulled && <span className="badge err" style={{ marginLeft: 8 }}>Аннулирована</span>}
-                      {!l.is_annulled && l.is_manual && (
-                        <button
-                          className="badge-btn"
-                          style={{ marginLeft: 8 }}
-                          onClick={() => setHistoryLog(l)}
-                        >
-                          ✎ История правки
-                        </button>
+              <div className="space-y-2.5">
+                {cellModal.logs.map((l) => (
+                  <div
+                    key={l.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40"
+                    style={{ opacity: l.is_annulled ? 0.55 : 1 }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong>{l.event_type === "check_in" ? "Приход" : "Уход"}</strong>
+                        <span className="tabular-nums text-slate-600 dark:text-slate-300">
+                          {formatTime(l.server_timestamp, tz)}
+                        </span>
+                        {l.is_annulled && (
+                          <span className="badge err">
+                            <Ban className="h-3 w-3" />
+                            Аннулирована
+                          </span>
+                        )}
+                        {!l.is_annulled && l.is_manual && (
+                          <button type="button" className="badge-btn" onClick={() => setHistoryLog(l)}>
+                            <Edit3 className="h-3 w-3" />
+                            История правки
+                          </button>
+                        )}
+                      </div>
+                      {!l.is_annulled && (
+                        <div className="actions">
+                          <button type="button" className="sm" onClick={() => setEditMode({ kind: "update", log: l })}>
+                            <Edit3 className="h-3 w-3" />
+                            Изменить
+                          </button>
+                          <button
+                            type="button"
+                            className="sm danger-outline"
+                            onClick={() => setEditMode({ kind: "annul", log: l })}
+                          >
+                            <Ban className="h-3 w-3" />
+                            Аннулировать
+                          </button>
+                        </div>
                       )}
                     </div>
-                    {!l.is_annulled && (
-                      <div className="actions">
-                        <button className="sm" onClick={() => setEditMode({ kind: "update", log: l })}>
-                          Изменить
-                        </button>
-                        <button className="sm danger-outline" onClick={() => setEditMode({ kind: "annul", log: l })}>
-                          Аннулировать
-                        </button>
-                      </div>
-                    )}
+                    {l.edit_reason && <div className="small muted mt-1">Причина: {l.edit_reason}</div>}
                   </div>
-                  {l.edit_reason && <div className="small muted">Причина: {l.edit_reason}</div>}
-                </div>
-              ))
+                ))}
+              </div>
             )}
 
             <div className="modal-footer">
               <button
+                type="button"
                 className="primary"
                 onClick={() =>
                   setEditMode({ kind: "create", defaultUserId: cellModal.user.id, defaultDate: cellModal.day })
                 }
               >
-                + Добавить отметку за этот день
+                <Plus className="h-4 w-4" />
+                Добавить отметку за этот день
               </button>
-              <button onClick={() => setCellModal(null)}>Закрыть</button>
+              <button type="button" onClick={() => setCellModal(null)}>
+                Закрыть
+              </button>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
 
       {editMode && (
@@ -501,7 +591,7 @@ export default function TimesheetPage() {
       {historyLog && (
         <HistoryModal log={historyLog} staffMap={staffMap} tz={tz} onClose={() => setHistoryLog(null)} />
       )}
-    </div>
+    </PageTransition>
   );
 }
 

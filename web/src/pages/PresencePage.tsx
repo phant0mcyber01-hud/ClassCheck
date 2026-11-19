@@ -1,15 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import {
+  ArrowUpRight,
+  Calendar,
+  CheckCheck,
+  CheckCircle2,
+  Clock,
+  Radio,
+  RefreshCw,
+  Search,
+  UserX,
+  Users,
+} from "lucide-react";
 import { useAuth } from "../auth";
+import { Avatar, MagicKpiCard, PageTransition } from "../components/ui";
 import { supabase } from "../supabase";
 import type { PresenceRow, PresenceStatus } from "../types";
 import { formatTime, humanError, todayInTz } from "../utils";
 
-const STATUS_META: Record<PresenceStatus, { label: string; dot: string }> = {
-  in_school: { label: "В школе", dot: "🟢" },
-  late: { label: "Опоздал", dot: "🟡" },
-  absent: { label: "Отсутствует", dot: "🔴" },
-  finished: { label: "Завершил смену", dot: "⚪" },
+const STATUS_META: Record<
+  PresenceStatus,
+  { label: string; tone: "emerald" | "amber" | "rose" | "slate"; icon: ReactNode }
+> = {
+  in_school: { label: "В школе", tone: "emerald", icon: <CheckCircle2 className="h-4 w-4" /> },
+  late: { label: "Опоздал", tone: "amber", icon: <Clock className="h-4 w-4" /> },
+  absent: { label: "Отсутствует", tone: "rose", icon: <UserX className="h-4 w-4" /> },
+  finished: { label: "Завершил смену", tone: "slate", icon: <CheckCheck className="h-4 w-4" /> },
 };
 
 export default function PresencePage() {
@@ -68,50 +84,77 @@ export default function PresencePage() {
   }, [rows, filter, search]);
 
   return (
-    <div>
+    <PageTransition>
       <div className="page-header">
         <div>
           <h1>Монитор присутствия</h1>
-          <div className="muted small">
-            Начало смены: {school!.work_start_time.slice(0, 5)} ({tz})
+          <div className="muted small mt-0.5 flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5" />
+            <span>
+              Начало смены: {school!.work_start_time.slice(0, 5)} ({tz})
+            </span>
           </div>
         </div>
-        <span className="live-dot">Обновление в реальном времени</span>
+        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+          <span className="relative flex h-2.5 w-2.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+          </span>
+          <Radio className="h-3.5 w-3.5" />
+          <span>Обновление в реальном времени</span>
+        </div>
       </div>
 
-      <div className="kpi-grid">
-        <button className={`kpi ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>
-          <span className="kpi-value">{counts.all}</span>
-          <span className="kpi-label">Всего активных</span>
-        </button>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <MagicKpiCard
+          label="Всего активных"
+          value={counts.all}
+          icon={<Users className="h-4 w-4" />}
+          tone="neutral"
+          active={filter === "all"}
+          onClick={() => setFilter("all")}
+        />
         {(Object.keys(STATUS_META) as PresenceStatus[]).map((st) => (
-          <button key={st} className={`kpi ${filter === st ? "active" : ""}`} onClick={() => setFilter(st)}>
-            <span className="kpi-value">{counts[st]}</span>
-            <span className="kpi-label">
-              {STATUS_META[st].dot} {STATUS_META[st].label}
-            </span>
-          </button>
+          <MagicKpiCard
+            key={st}
+            label={STATUS_META[st].label}
+            value={counts[st]}
+            icon={STATUS_META[st].icon}
+            tone={STATUS_META[st].tone}
+            active={filter === st}
+            onClick={() => setFilter(st)}
+          />
         ))}
       </div>
 
       <div className="toolbar">
         <label>
           Дата
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <div className="relative">
+            <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="pl-9" />
+          </div>
         </label>
-        <label style={{ minWidth: 240 }}>
+        <label className="min-w-[260px] flex-1 max-w-sm">
           Поиск сотрудника
-          <input
-            type="text"
-            placeholder="ФИО…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="ФИО…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9"
+            />
+          </div>
         </label>
-        <button onClick={load}>Обновить</button>
+        <button type="button" onClick={load}>
+          <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+          Обновить
+        </button>
       </div>
 
-      {error && <div className="error" style={{ marginBottom: 14 }}>{error}</div>}
+      {error && <div className="error">{error}</div>}
 
       <div className="table-wrap">
         <table>
@@ -128,13 +171,13 @@ export default function PresencePage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="muted">
+                <td colSpan={6} className="muted py-8 text-center">
                   Загрузка…
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="muted">
+                <td colSpan={6} className="muted py-8 text-center">
                   Нет сотрудников по выбранному фильтру
                 </td>
               </tr>
@@ -144,19 +187,31 @@ export default function PresencePage() {
                 return (
                   <tr key={r.user_id}>
                     <td>
-                      <strong>{r.full_name}</strong>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={r.full_name} role={r.role} size="sm" />
+                        <strong className="text-slate-900 dark:text-white">{r.full_name}</strong>
+                      </div>
                     </td>
-                    <td className="muted">{r.role === "admin" ? "Завуч" : "Учитель"}</td>
                     <td>
-                      <span className={`badge ${r.status}`}>
-                        {meta.dot} {meta.label}
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {r.role === "admin" ? "Завуч" : "Учитель"}
                       </span>
                     </td>
-                    <td>{formatTime(r.first_in, tz)}</td>
-                    <td>{formatTime(r.last_out, tz)}</td>
                     <td>
-                      <Link className="small" to={`/journal?user=${r.user_id}&date=${date}`}>
+                      <span className={`badge ${r.status}`}>
+                        {meta.icon}
+                        {meta.label}
+                      </span>
+                    </td>
+                    <td className="tabular-nums font-medium">{formatTime(r.first_in, tz)}</td>
+                    <td className="tabular-nums font-medium">{formatTime(r.last_out, tz)}</td>
+                    <td>
+                      <Link
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-emerald-700 no-underline transition hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+                        to={`/journal?user=${r.user_id}&date=${date}`}
+                      >
                         Открыть отметки
+                        <ArrowUpRight className="h-3.5 w-3.5" />
                       </Link>
                     </td>
                   </tr>
@@ -166,6 +221,6 @@ export default function PresencePage() {
           </tbody>
         </table>
       </div>
-    </div>
+    </PageTransition>
   );
 }

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { Calendar, CalendarDays, Clock, Edit3, LogIn, LogOut, Timer } from "lucide-react";
 import { useAuth } from "../auth";
+import { MagicKpiCard, PageTransition } from "../components/ui";
 import { supabase } from "../supabase";
 import type { AttendanceLog } from "../types";
 import { formatMinutes, formatTime, humanError, monthBounds, todayInTz } from "../utils";
@@ -83,23 +85,55 @@ export default function MyHistoryPage() {
     return mins;
   }, [byDay]);
 
+  const avgMinutes = byDay.length > 0 ? Math.round(totalMinutes / byDay.length) : 0;
+
   return (
-    <div>
+    <PageTransition>
       <div className="page-header">
-        <h1>Моя посещаемость</h1>
+        <div>
+          <h1>Моя посещаемость</h1>
+          <div className="muted small mt-0.5">Личный табель приходов и уходов за месяц</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <MagicKpiCard
+          label="Отработано за месяц"
+          value={`${formatMinutes(totalMinutes)} ч`}
+          icon={<Clock className="h-4 w-4" />}
+          tone="emerald"
+        />
+        <MagicKpiCard
+          label="Рабочих дней"
+          value={byDay.length}
+          icon={<CalendarDays className="h-4 w-4" />}
+          tone="neutral"
+        />
+        <MagicKpiCard
+          label="В среднем за день"
+          value={`${formatMinutes(avgMinutes)} ч`}
+          icon={<Timer className="h-4 w-4" />}
+          tone="amber"
+        />
       </div>
 
       <div className="toolbar">
         <label>
           Месяц
-          <input type="month" value={month} max={currentMonth} onChange={(e) => setMonth(e.target.value)} />
+          <div className="relative">
+            <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="month"
+              value={month}
+              max={currentMonth}
+              onChange={(e) => setMonth(e.target.value)}
+              className="pl-9"
+            />
+          </div>
         </label>
-        <div className="card" style={{ padding: "8px 14px" }}>
-          Отработано за месяц: <strong>{formatMinutes(totalMinutes)} ч</strong> ({byDay.length} дн.)
-        </div>
       </div>
 
-      {error && <div className="error" style={{ marginBottom: 14 }}>{error}</div>}
+      {error && <div className="error">{error}</div>}
 
       <div className="table-wrap">
         <table>
@@ -113,13 +147,13 @@ export default function MyHistoryPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={3} className="muted">
+                <td colSpan={3} className="muted py-8 text-center">
                   Загрузка…
                 </td>
               </tr>
             ) : byDay.length === 0 ? (
               <tr>
-                <td colSpan={3} className="muted">
+                <td colSpan={3} className="muted py-8 text-center">
                   За этот месяц отметок нет
                 </td>
               </tr>
@@ -136,7 +170,7 @@ export default function MyHistoryPage() {
                 }
                 return (
                   <tr key={day}>
-                    <td>
+                    <td className="tabular-nums">
                       <strong>{day.split("-").reverse().join(".")}</strong>
                     </td>
                     <td>
@@ -147,13 +181,18 @@ export default function MyHistoryPage() {
                             className={`badge ${l.is_manual ? "manual" : l.event_type === "check_in" ? "ok" : "neutral"}`}
                             title={l.is_manual ? `Исправлено завучем: ${l.edit_reason ?? ""}` : undefined}
                           >
+                            {l.event_type === "check_in" ? (
+                              <LogIn className="h-3 w-3" />
+                            ) : (
+                              <LogOut className="h-3 w-3" />
+                            )}
                             {l.event_type === "check_in" ? "Приход" : "Уход"} {formatTime(l.server_timestamp, tz)}
-                            {l.is_manual ? " ✎" : ""}
+                            {l.is_manual && <Edit3 className="h-3 w-3" />}
                           </span>
                         ))}
                       </div>
                     </td>
-                    <td>
+                    <td className="tabular-nums">
                       <strong>{formatMinutes(mins)}</strong>
                     </td>
                   </tr>
@@ -163,6 +202,6 @@ export default function MyHistoryPage() {
           </tbody>
         </table>
       </div>
-    </div>
+    </PageTransition>
   );
 }

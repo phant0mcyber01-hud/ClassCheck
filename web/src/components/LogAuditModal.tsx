@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { motion } from "framer-motion";
+import { AlertTriangle, Edit3, History, Loader2, PlusCircle, X } from "lucide-react";
 import { supabase } from "../supabase";
 import { EDIT_REASONS, type AttendanceLog, type EventType, type LogHistory, type Profile } from "../types";
 import { formatDateTime, humanError, toLocalInput } from "../utils";
@@ -39,50 +41,79 @@ export function HistoryModal({
   const eventLabel = (t: EventType | null) => (t === "check_in" ? "Приход" : t === "check_out" ? "Уход" : "—");
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="modal-backdrop"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+        className="modal"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h2>История изменения отметки</h2>
-          <button className="sm" onClick={onClose}>
-            ✕
+          <h2>
+            <History className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            История изменения отметки
+          </h2>
+          <button type="button" className="sm" onClick={onClose} aria-label="Закрыть">
+            <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="muted small">
-          Сотрудник: <strong>{staffMap[log.user_id]?.full_name ?? log.user_id}</strong> • Текущее значение:{" "}
-          {eventLabel(log.event_type)} ({formatDateTime(log.server_timestamp, tz)})
-          {log.is_annulled ? " • АННУЛИРОВАНА" : ""}
+
+        <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+          Сотрудник: <strong className="text-slate-900 dark:text-white">{staffMap[log.user_id]?.full_name ?? log.user_id}</strong>{" "}
+          • Текущее значение: {eventLabel(log.event_type)} ({formatDateTime(log.server_timestamp, tz)})
+          {log.is_annulled && <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">• АННУЛИРОВАНА</span>}
         </div>
 
-        {loading && <div className="muted">Загрузка истории…</div>}
+        {loading && (
+          <div className="muted flex items-center gap-2 text-sm">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Загрузка истории…
+          </div>
+        )}
         {error && <div className="error">{error}</div>}
         {!loading && items.length === 0 && (
-          <div className="muted">Запись создана автоматически, ручных изменений не было.</div>
+          <div className="muted text-sm">Запись создана автоматически, ручных изменений не было.</div>
         )}
-        {items.map((h) => (
-          <div className="history-item" key={h.id}>
-            <div>
-              <strong>{actionLabel[h.action]}</strong> — {formatDateTime(h.edited_at, tz)}
+        <div className="space-y-2.5">
+          {items.map((h) => (
+            <div className="history-item" key={h.id}>
+              <div className="flex items-center justify-between gap-2">
+                <strong>{actionLabel[h.action]}</strong>
+                <span className="small muted">{formatDateTime(h.edited_at, tz)}</span>
+              </div>
+              <div className="small muted mt-0.5">Завуч: {staffMap[h.edited_by]?.full_name ?? h.edited_by}</div>
+              {h.action === "update" && (
+                <div className="small mt-1">
+                  Было: {eventLabel(h.old_event_type)} {formatDateTime(h.old_timestamp, tz)} → Стало:{" "}
+                  <strong>
+                    {eventLabel(h.new_event_type)} {formatDateTime(h.new_timestamp, tz)}
+                  </strong>
+                </div>
+              )}
+              {h.action === "create" && (
+                <div className="small mt-1">
+                  Установлено: {eventLabel(h.new_event_type)} {formatDateTime(h.new_timestamp, tz)}
+                </div>
+              )}
+              <div className="mt-1 text-slate-700 dark:text-slate-200">Причина: {h.reason}</div>
             </div>
-            <div className="small muted">Завуч: {staffMap[h.edited_by]?.full_name ?? h.edited_by}</div>
-            {h.action === "update" && (
-              <div className="small">
-                Было: {eventLabel(h.old_event_type)} {formatDateTime(h.old_timestamp, tz)} → Стало:{" "}
-                {eventLabel(h.new_event_type)} {formatDateTime(h.new_timestamp, tz)}
-              </div>
-            )}
-            {h.action === "create" && (
-              <div className="small">
-                Установлено: {eventLabel(h.new_event_type)} {formatDateTime(h.new_timestamp, tz)}
-              </div>
-            )}
-            <div>Причина: {h.reason}</div>
-          </div>
-        ))}
-        <div className="modal-footer">
-          <button onClick={onClose}>Закрыть</button>
+          ))}
         </div>
-      </div>
-    </div>
+
+        <div className="modal-footer">
+          <button type="button" onClick={onClose}>
+            Закрыть
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -168,13 +199,38 @@ export function LogEditModal({
         ? "Изменить отметку"
         : "Аннулировать отметку";
 
+  const headerIcon =
+    mode.kind === "create" ? (
+      <PlusCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+    ) : mode.kind === "update" ? (
+      <Edit3 className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+    ) : (
+      <AlertTriangle className="h-5 w-5 text-rose-600 dark:text-rose-400" />
+    );
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="modal-backdrop"
+      onClick={onClose}
+    >
+      <motion.form
+        initial={{ opacity: 0, scale: 0.95, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+        className="modal"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={submit}
+      >
         <div className="modal-header">
-          <h2>{title}</h2>
-          <button type="button" className="sm" onClick={onClose}>
-            ✕
+          <h2>
+            {headerIcon}
+            {title}
+          </h2>
+          <button type="button" className="sm" onClick={onClose} aria-label="Закрыть">
+            <X className="h-4 w-4" />
           </button>
         </div>
 
@@ -213,10 +269,13 @@ export function LogEditModal({
             </label>
           </>
         ) : (
-          <div className="error">
-            Отметка {mode.log.event_type === "check_in" ? "«Приход»" : "«Уход»"} от{" "}
-            {formatDateTime(mode.log.server_timestamp, tz)} будет аннулирована и исключена из табеля, но останется в
-            журнале аудита.
+          <div className="error flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Отметка {mode.log.event_type === "check_in" ? "«Приход»" : "«Уход»"} от{" "}
+              {formatDateTime(mode.log.server_timestamp, tz)} будет аннулирована и исключена из табеля, но останется в
+              журнале аудита.
+            </span>
           </div>
         )}
 
@@ -251,10 +310,11 @@ export function LogEditModal({
             Отмена
           </button>
           <button className={mode.kind === "annul" ? "danger" : "primary"} disabled={busy}>
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {busy ? "Сохранение…" : mode.kind === "annul" ? "Аннулировать" : "Сохранить"}
           </button>
         </div>
-      </form>
-    </div>
+      </motion.form>
+    </motion.div>
   );
 }

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Ban, Edit3, Fingerprint, History, LogIn, LogOut, MapPin, Plus, RefreshCw } from "lucide-react";
 import { useAuth } from "../auth";
 import { HistoryModal, LogEditModal, type EditModalMode } from "../components/LogAuditModal";
+import { Avatar, PageTransition } from "../components/ui";
 import { supabase } from "../supabase";
 import type { AttendanceLog, Profile } from "../types";
 import { formatDateTime, humanError, todayInTz } from "../utils";
@@ -81,14 +83,19 @@ export default function JournalPage() {
   }, [loadLogs]);
 
   return (
-    <div>
+    <PageTransition>
       <div className="page-header">
-        <h1>Журнал отметок</h1>
+        <div>
+          <h1>Журнал отметок</h1>
+          <div className="muted small mt-0.5">Детальные события прихода/ухода, геопозиция и аудит ручных правок</div>
+        </div>
         <button
+          type="button"
           className="primary"
           onClick={() => setEditMode({ kind: "create", defaultUserId: userId || undefined, defaultDate: to })}
         >
-          + Добавить отметку вручную
+          <Plus className="h-4 w-4" />
+          Добавить отметку вручную
         </button>
       </div>
 
@@ -101,7 +108,7 @@ export default function JournalPage() {
           По дату
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </label>
-        <label>
+        <label className="min-w-[200px]">
           Сотрудник
           <select value={userId} onChange={(e) => setUserId(e.target.value)}>
             <option value="">Все сотрудники</option>
@@ -116,10 +123,13 @@ export default function JournalPage() {
           <input type="checkbox" checked={showAnnulled} onChange={(e) => setShowAnnulled(e.target.checked)} />
           Показать аннулированные
         </label>
-        <button onClick={loadLogs}>Обновить</button>
+        <button type="button" onClick={loadLogs} className="ml-auto">
+          <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+          Обновить
+        </button>
       </div>
 
-      {error && <div className="error" style={{ marginBottom: 14 }}>{error}</div>}
+      {error && <div className="error">{error}</div>}
 
       <div className="table-wrap">
         <table>
@@ -137,79 +147,113 @@ export default function JournalPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="muted">
+                <td colSpan={7} className="muted py-8 text-center">
                   Загрузка…
                 </td>
               </tr>
             ) : logs.length === 0 ? (
               <tr>
-                <td colSpan={7} className="muted">
+                <td colSpan={7} className="muted py-8 text-center">
                   Записей за выбранный период нет
                 </td>
               </tr>
             ) : (
-              logs.map((l) => (
-                <tr key={l.id} className={l.is_annulled ? "annulled" : ""}>
-                  <td>{formatDateTime(l.server_timestamp, tz)}</td>
-                  <td>
-                    <strong>{staffMap[l.user_id]?.full_name ?? l.user_id}</strong>
-                  </td>
-                  <td>
-                    <span className={`badge ${l.event_type === "check_in" ? "ok" : "neutral"}`}>
-                      {l.event_type === "check_in" ? "Приход" : "Уход"}
-                    </span>
-                  </td>
-                  <td className="small muted">
-                    {l.distance_to_school != null
-                      ? `${Math.round(l.distance_to_school)} м (${l.client_lat?.toFixed(5)}, ${l.client_lng?.toFixed(5)})`
-                      : "—"}
-                  </td>
-                  <td>
-                    {l.is_annulled ? (
-                      <button className="badge-btn" onClick={() => setHistoryLog(l)} title="Открыть историю">
-                        ✕ Аннулирована
-                      </button>
-                    ) : l.is_manual ? (
-                      <button className="badge-btn" onClick={() => setHistoryLog(l)} title="Открыть историю">
-                        ✎ Ручная правка
-                      </button>
-                    ) : (
-                      <span className="badge ok">Биометрия + GPS</span>
-                    )}
-                  </td>
-                  <td className="small">
-                    {l.edit_reason ? (
-                      <>
-                        {l.edit_reason}
-                        {l.edited_by && (
-                          <div className="muted">({staffMap[l.edited_by]?.full_name ?? l.edited_by})</div>
+              logs.map((l) => {
+                const owner = staffMap[l.user_id];
+                const ownerName = owner?.full_name ?? l.user_id;
+                return (
+                  <tr key={l.id} className={l.is_annulled ? "annulled" : ""}>
+                    <td className="tabular-nums whitespace-nowrap">{formatDateTime(l.server_timestamp, tz)}</td>
+                    <td>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={ownerName} role={owner?.role} size="sm" />
+                        <strong className="text-slate-900 dark:text-white">{ownerName}</strong>
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`badge ${l.event_type === "check_in" ? "ok" : "neutral"}`}>
+                        {l.event_type === "check_in" ? (
+                          <>
+                            <LogIn className="h-3.5 w-3.5" />
+                            Приход
+                          </>
+                        ) : (
+                          <>
+                            <LogOut className="h-3.5 w-3.5" />
+                            Уход
+                          </>
                         )}
-                      </>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td>
-                    <div className="actions">
-                      {!l.is_annulled && (
-                        <>
-                          <button className="sm" onClick={() => setEditMode({ kind: "update", log: l })}>
-                            Изменить
-                          </button>
-                          <button className="sm danger-outline" onClick={() => setEditMode({ kind: "annul", log: l })}>
-                            Аннулировать
-                          </button>
-                        </>
+                      </span>
+                    </td>
+                    <td className="small muted">
+                      {l.distance_to_school != null ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          <MapPin className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                          {Math.round(l.distance_to_school)} м ({l.client_lat?.toFixed(5)}, {l.client_lng?.toFixed(5)})
+                        </span>
+                      ) : (
+                        "—"
                       )}
-                      {l.is_manual && (
-                        <button className="sm" onClick={() => setHistoryLog(l)}>
-                          История
+                    </td>
+                    <td>
+                      {l.is_annulled ? (
+                        <button type="button" className="badge-btn" onClick={() => setHistoryLog(l)} title="Открыть историю">
+                          <Ban className="h-3 w-3" />
+                          Аннулирована
                         </button>
+                      ) : l.is_manual ? (
+                        <button type="button" className="badge-btn" onClick={() => setHistoryLog(l)} title="Открыть историю">
+                          <Edit3 className="h-3 w-3" />
+                          Ручная правка
+                        </button>
+                      ) : (
+                        <span className="badge ok">
+                          <Fingerprint className="h-3.5 w-3.5" />
+                          Биометрия + GPS
+                        </span>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))
+                    </td>
+                    <td className="small">
+                      {l.edit_reason ? (
+                        <>
+                          {l.edit_reason}
+                          {l.edited_by && (
+                            <div className="muted">({staffMap[l.edited_by]?.full_name ?? l.edited_by})</div>
+                          )}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td>
+                      <div className="actions">
+                        {!l.is_annulled && (
+                          <>
+                            <button type="button" className="sm" onClick={() => setEditMode({ kind: "update", log: l })}>
+                              <Edit3 className="h-3 w-3" />
+                              Изменить
+                            </button>
+                            <button
+                              type="button"
+                              className="sm danger-outline"
+                              onClick={() => setEditMode({ kind: "annul", log: l })}
+                            >
+                              <Ban className="h-3 w-3" />
+                              Аннулировать
+                            </button>
+                          </>
+                        )}
+                        {l.is_manual && (
+                          <button type="button" className="sm" onClick={() => setHistoryLog(l)}>
+                            <History className="h-3 w-3" />
+                            История
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -231,6 +275,6 @@ export default function JournalPage() {
       {historyLog && (
         <HistoryModal log={historyLog} staffMap={staffMap} tz={tz} onClose={() => setHistoryLog(null)} />
       )}
-    </div>
+    </PageTransition>
   );
 }
