@@ -16,13 +16,14 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../auth";
-import { Avatar, PageTransition } from "../components/ui";
+import { Avatar, PageTransition, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
 import type { Profile, Role } from "../types";
 import { humanError } from "../utils";
 
 export default function StaffPage() {
   const { profile: me } = useAuth();
+  const { isCompact } = useScreenSize();
   const [staff, setStaff] = useState<Profile[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -132,160 +133,156 @@ export default function StaffPage() {
         <div className="card py-10 text-center text-sm text-slate-500 dark:text-slate-400">
           Сотрудники не найдены
         </div>
+      ) : isCompact ? (
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {filtered.map((u) => (
+            <div key={u.id} className="card space-y-3 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar name={u.full_name} role={u.role} size="md" />
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-slate-900 dark:text-white">
+                      {u.full_name}
+                      {u.id === me!.id && (
+                        <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                          вы
+                        </span>
+                      )}
+                    </div>
+                    {u.email && (
+                      <div className="truncate text-xs text-slate-500 dark:text-slate-400">{u.email}</div>
+                    )}
+                  </div>
+                </div>
+                <span className={`badge ${u.is_active ? "ok" : "err"}`}>
+                  {u.is_active ? "Активен" : "Деактивирован"}
+                </span>
+              </div>
+
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  {u.role === "admin" ? (
+                    <>
+                      <Shield className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                      Завуч / Администратор
+                    </>
+                  ) : (
+                    <>
+                      <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                      Учитель
+                    </>
+                  )}
+                </span>
+              </div>
+
+              <div className="actions pt-1">
+                <button type="button" className="sm flex-1" onClick={() => setEditUser(u)}>
+                  <Edit3 className="h-3 w-3" />
+                  Изменить
+                </button>
+                <button type="button" className="sm flex-1" onClick={() => setResetUser(u)}>
+                  <KeyRound className="h-3 w-3" />
+                  Пароль
+                </button>
+                {u.id !== me!.id && (
+                  <button
+                    type="button"
+                    className={`sm w-full ${u.is_active ? "danger-outline" : ""}`}
+                    onClick={() => toggleActive(u)}
+                  >
+                    {u.is_active ? <UserX className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
+                    {u.is_active ? "Деактивировать" : "Активировать"}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
-        <>
-          {/* Мобильный список карточек */}
-          <div className="grid gap-2.5 md:hidden">
-            {filtered.map((u) => (
-              <div key={u.id} className="card space-y-3 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Avatar name={u.full_name} role={u.role} size="md" />
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-slate-900 dark:text-white">
-                        {u.full_name}
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ФИО</th>
+                <th>Email</th>
+                <th>Роль</th>
+                <th>Статус</th>
+                <th>Действия</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((u) => (
+                <tr key={u.id}>
+                  <td>
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={u.full_name} role={u.role} size="sm" />
+                      <div>
+                        <strong className="text-slate-900 dark:text-white">{u.full_name}</strong>
                         {u.id === me!.id && (
                           <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                             вы
                           </span>
                         )}
                       </div>
-                      {u.email && (
-                        <div className="truncate text-xs text-slate-500 dark:text-slate-400">{u.email}</div>
+                    </div>
+                  </td>
+                  <td className="muted">
+                    {u.email ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Mail className="h-3.5 w-3.5 opacity-70" />
+                        {u.email}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td>
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      {u.role === "admin" ? (
+                        <>
+                          <Shield className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                          Завуч / Администратор
+                        </>
+                      ) : (
+                        <>
+                          <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                          Учитель
+                        </>
+                      )}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`badge ${u.is_active ? "ok" : "err"}`}>
+                      {u.is_active ? "Активен" : "Деактивирован"}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="actions">
+                      <button type="button" className="sm" onClick={() => setEditUser(u)}>
+                        <Edit3 className="h-3 w-3" />
+                        Изменить
+                      </button>
+                      <button type="button" className="sm" onClick={() => setResetUser(u)}>
+                        <KeyRound className="h-3 w-3" />
+                        Пароль
+                      </button>
+                      {u.id !== me!.id && (
+                        <button
+                          type="button"
+                          className={`sm ${u.is_active ? "danger-outline" : ""}`}
+                          onClick={() => toggleActive(u)}
+                        >
+                          {u.is_active ? <UserX className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
+                          {u.is_active ? "Деактивировать" : "Активировать"}
+                        </button>
                       )}
                     </div>
-                  </div>
-                  <span className={`badge ${u.is_active ? "ok" : "err"}`}>
-                    {u.is_active ? "Активен" : "Деактивирован"}
-                  </span>
-                </div>
-
-                <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    {u.role === "admin" ? (
-                      <>
-                        <Shield className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                        Завуч / Администратор
-                      </>
-                    ) : (
-                      <>
-                        <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                        Учитель
-                      </>
-                    )}
-                  </span>
-                </div>
-
-                <div className="actions pt-1">
-                  <button type="button" className="sm flex-1" onClick={() => setEditUser(u)}>
-                    <Edit3 className="h-3 w-3" />
-                    Изменить
-                  </button>
-                  <button type="button" className="sm flex-1" onClick={() => setResetUser(u)}>
-                    <KeyRound className="h-3 w-3" />
-                    Пароль
-                  </button>
-                  {u.id !== me!.id && (
-                    <button
-                      type="button"
-                      className={`sm w-full ${u.is_active ? "danger-outline" : ""}`}
-                      onClick={() => toggleActive(u)}
-                    >
-                      {u.is_active ? <UserX className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
-                      {u.is_active ? "Деактивировать" : "Активировать"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Десктопная таблица */}
-          <div className="table-wrap hidden md:block">
-            <table>
-              <thead>
-                <tr>
-                  <th>ФИО</th>
-                  <th>Email</th>
-                  <th>Роль</th>
-                  <th>Статус</th>
-                  <th>Действия</th>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {filtered.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <div className="flex items-center gap-2.5">
-                        <Avatar name={u.full_name} role={u.role} size="sm" />
-                        <div>
-                          <strong className="text-slate-900 dark:text-white">{u.full_name}</strong>
-                          {u.id === me!.id && (
-                            <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                              вы
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="muted">
-                      {u.email ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Mail className="h-3.5 w-3.5 opacity-70" />
-                          {u.email}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td>
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {u.role === "admin" ? (
-                          <>
-                            <Shield className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                            Завуч / Администратор
-                          </>
-                        ) : (
-                          <>
-                            <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                            Учитель
-                          </>
-                        )}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge ${u.is_active ? "ok" : "err"}`}>
-                        {u.is_active ? "Активен" : "Деактивирован"}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="actions">
-                        <button type="button" className="sm" onClick={() => setEditUser(u)}>
-                          <Edit3 className="h-3 w-3" />
-                          Изменить
-                        </button>
-                        <button type="button" className="sm" onClick={() => setResetUser(u)}>
-                          <KeyRound className="h-3 w-3" />
-                          Пароль
-                        </button>
-                        {u.id !== me!.id && (
-                          <button
-                            type="button"
-                            className={`sm ${u.is_active ? "danger-outline" : ""}`}
-                            onClick={() => toggleActive(u)}
-                          >
-                            {u.is_active ? <UserX className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
-                            {u.is_active ? "Деактивировать" : "Активировать"}
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {createOpen && (

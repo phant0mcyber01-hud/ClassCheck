@@ -1,10 +1,53 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+export interface ScreenSize {
+  width: number;
+  isPhone: boolean;
+  isCompact: boolean;
+  isMobileNav: boolean;
+  isTouchDevice: boolean;
+}
+
+function measureScreen(): ScreenSize {
+  if (typeof window === "undefined") {
+    return { width: 1280, isPhone: false, isCompact: false, isMobileNav: false, isTouchDevice: false };
+  }
+  const width = window.visualViewport?.width ? Math.round(window.visualViewport.width) : window.innerWidth;
+  const isTouchDevice =
+    navigator.maxTouchPoints > 0 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  return {
+    width,
+    isPhone: width < 640,
+    isCompact: width < 920,
+    isMobileNav: width < 1024,
+    isTouchDevice,
+  };
+}
+
+export function useScreenSize(): ScreenSize {
+  const [size, setSize] = useState<ScreenSize>(measureScreen);
+
+  useEffect(() => {
+    const update = () => setSize(measureScreen());
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    window.visualViewport?.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+      window.visualViewport?.removeEventListener("resize", update);
+    };
+  }, []);
+
+  return size;
 }
 
 export function PageTransition({ children, className }: { children: ReactNode; className?: string }) {

@@ -15,13 +15,14 @@ import {
 } from "lucide-react";
 import { useAuth } from "../auth";
 import { HistoryModal, LogEditModal, type EditModalMode } from "../components/LogAuditModal";
-import { Avatar, PageTransition, cn } from "../components/ui";
+import { Avatar, PageTransition, cn, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
 import type { AttendanceLog, Profile, TimesheetRow } from "../types";
 import { daysBetween, formatMinutes, formatTime, humanError, monthBounds, todayInTz } from "../utils";
 
 export default function TimesheetPage() {
   const { school } = useAuth();
+  const { isCompact } = useScreenSize();
   const tz = school!.timezone;
   const currentMonth = todayInTz(tz).slice(0, 7);
   const initialBounds = monthBounds(currentMonth);
@@ -401,113 +402,109 @@ export default function TimesheetPage() {
         <div className="card py-10 text-center text-sm text-slate-500 dark:text-slate-400">
           Записей за период нет
         </div>
-      ) : (
-        <>
-          {/* Мобильный список в режиме «Список» */}
-          <div className="grid gap-2.5 md:hidden">
-            {rows.map((r) => {
-              const d = String(r.work_date).slice(0, 10);
-              const u = staffMap[r.user_id];
-              return (
-                <div key={`${r.user_id}:${d}`} className="card space-y-3 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Avatar name={r.full_name} role={u?.role} size="md" />
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold text-slate-900 dark:text-white">{r.full_name}</div>
-                        <div className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
-                          {d.split("-").reverse().join(".")}
-                        </div>
+      ) : isCompact ? (
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {rows.map((r) => {
+            const d = String(r.work_date).slice(0, 10);
+            const u = staffMap[r.user_id];
+            return (
+              <div key={`${r.user_id}:${d}`} className="card space-y-3 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar name={r.full_name} role={u?.role} size="md" />
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-slate-900 dark:text-white">{r.full_name}</div>
+                      <div className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
+                        {d.split("-").reverse().join(".")}
                       </div>
                     </div>
-                    <strong className="tabular-nums text-emerald-700 dark:text-emerald-300">
-                      {formatMinutes(r.worked_minutes)} ч
-                    </strong>
                   </div>
+                  <strong className="tabular-nums text-emerald-700 dark:text-emerald-300">
+                    {formatMinutes(r.worked_minutes)} ч
+                  </strong>
+                </div>
 
-                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-slate-800/50">
-                    <div>
-                      <span className="muted block">Первый приход</span>
-                      <strong className="tabular-nums">{formatTime(r.first_in, tz)}</strong>
-                    </div>
-                    <div>
-                      <span className="muted block">Последний уход</span>
-                      <strong className="tabular-nums">{formatTime(r.last_out, tz)}</strong>
-                    </div>
-                  </div>
-
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-slate-800/50">
                   <div>
-                    {r.has_manual ? (
-                      <button type="button" className="badge-btn" onClick={() => u && openCell(u, d)}>
-                        <Edit3 className="h-3 w-3" />
-                        Ручная правка
-                      </button>
-                    ) : (
-                      <button type="button" className="sm w-full" onClick={() => u && openCell(u, d)}>
-                        Подробнее
-                      </button>
-                    )}
+                    <span className="muted block">Первый приход</span>
+                    <strong className="tabular-nums">{formatTime(r.first_in, tz)}</strong>
+                  </div>
+                  <div>
+                    <span className="muted block">Последний уход</span>
+                    <strong className="tabular-nums">{formatTime(r.last_out, tz)}</strong>
                   </div>
                 </div>
-              );
-            })}
-          </div>
 
-          {/* Десктопная таблица в режиме «Список» */}
-          <div className="table-wrap hidden md:block">
-            <table>
-              <thead>
-                <tr>
-                  <th>Сотрудник</th>
-                  <th>Дата</th>
-                  <th>Первый приход</th>
-                  <th>Последний уход</th>
-                  <th>Отработано</th>
-                  <th>Правки</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const d = String(r.work_date).slice(0, 10);
-                  const u = staffMap[r.user_id];
-                  return (
-                    <tr key={`${r.user_id}:${d}`}>
-                      <td>
-                        <div className="flex items-center gap-2.5">
-                          <Avatar name={r.full_name} role={u?.role} size="sm" />
-                          <strong>{r.full_name}</strong>
-                        </div>
-                      </td>
-                      <td className="tabular-nums">{d.split("-").reverse().join(".")}</td>
-                      <td className="tabular-nums">{formatTime(r.first_in, tz)}</td>
-                      <td className="tabular-nums">{formatTime(r.last_out, tz)}</td>
-                      <td className="tabular-nums">
-                        <strong>{formatMinutes(r.worked_minutes)}</strong>
-                      </td>
-                      <td>
-                        {r.has_manual ? (
-                          <button
-                            type="button"
-                            className="badge-btn"
-                            onClick={() => u && openCell(u, d)}
-                            title="Посмотреть историю изменений"
-                          >
-                            <Edit3 className="h-3 w-3" />
-                            Ручная правка
-                          </button>
-                        ) : (
-                          <button type="button" className="sm" onClick={() => u && openCell(u, d)}>
-                            Подробнее
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+                <div>
+                  {r.has_manual ? (
+                    <button type="button" className="badge-btn" onClick={() => u && openCell(u, d)}>
+                      <Edit3 className="h-3 w-3" />
+                      Ручная правка
+                    </button>
+                  ) : (
+                    <button type="button" className="sm w-full" onClick={() => u && openCell(u, d)}>
+                      Подробнее
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Сотрудник</th>
+                <th>Дата</th>
+                <th>Первый приход</th>
+                <th>Последний уход</th>
+                <th>Отработано</th>
+                <th>Правки</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const d = String(r.work_date).slice(0, 10);
+                const u = staffMap[r.user_id];
+                return (
+                  <tr key={`${r.user_id}:${d}`}>
+                    <td>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={r.full_name} role={u?.role} size="sm" />
+                        <strong>{r.full_name}</strong>
+                      </div>
+                    </td>
+                    <td className="tabular-nums">{d.split("-").reverse().join(".")}</td>
+                    <td className="tabular-nums">{formatTime(r.first_in, tz)}</td>
+                    <td className="tabular-nums">{formatTime(r.last_out, tz)}</td>
+                    <td className="tabular-nums">
+                      <strong>{formatMinutes(r.worked_minutes)}</strong>
+                    </td>
+                    <td>
+                      {r.has_manual ? (
+                        <button
+                          type="button"
+                          className="badge-btn"
+                          onClick={() => u && openCell(u, d)}
+                          title="Посмотреть историю изменений"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                          Ручная правка
+                        </button>
+                      ) : (
+                        <button type="button" className="sm" onClick={() => u && openCell(u, d)}>
+                          Подробнее
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <div className="muted small flex items-center gap-1.5">

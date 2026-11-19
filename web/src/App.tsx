@@ -5,6 +5,7 @@ import {
   Activity,
   CalendarRange,
   ClipboardList,
+  Fingerprint,
   LogOut,
   Menu,
   Moon,
@@ -17,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "./auth";
-import { Avatar, cn } from "./components/ui";
+import { Avatar, cn, useScreenSize } from "./components/ui";
 import LoginPage from "./pages/LoginPage";
 import PresencePage from "./pages/PresencePage";
 import TimesheetPage from "./pages/TimesheetPage";
@@ -25,6 +26,7 @@ import JournalPage from "./pages/JournalPage";
 import StaffPage from "./pages/StaffPage";
 import SettingsPage from "./pages/SettingsPage";
 import MyHistoryPage from "./pages/MyHistoryPage";
+import CheckInPage from "./pages/CheckInPage";
 
 interface NavItem {
   to: string;
@@ -36,6 +38,7 @@ interface NavItem {
 export default function App() {
   const { loading, session, profile, school, signOut } = useAuth();
   const location = useLocation();
+  const { isPhone, isMobileNav, isTouchDevice } = useScreenSize();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("classcheck-theme");
@@ -95,10 +98,24 @@ export default function App() {
           { to: "/settings", label: "Настройки школы", shortLabel: "Школа", icon: <Settings className="h-4 w-4" /> },
         ]
       : []),
+    { to: "/checkin", label: "Отметиться (GPS)", shortLabel: "Отметка", icon: <Fingerprint className="h-4 w-4" /> },
     { to: "/me", label: "Моя посещаемость", shortLabel: "История", icon: <UserCheck className="h-4 w-4" /> },
   ];
 
-  const bottomItems = isAdmin ? navItems.slice(0, 5) : navItems;
+  const defaultRoute = isAdmin
+    ? "/presence"
+    : isPhone || isTouchDevice
+      ? "/checkin"
+      : "/me";
+
+  const bottomTabs = isAdmin
+    ? [
+        navItems[0], // Монитор
+        navItems[1], // Табель
+        navItems[2], // Журнал
+        navItems[5], // Отметка
+      ]
+    : navItems;
 
   const sidebarSchoolCard = (
     <div className="mb-4 rounded-xl border border-slate-200/80 bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/60 p-3 dark:border-slate-800 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900">
@@ -155,84 +172,88 @@ export default function App() {
   );
 
   return (
-    <div className="layout">
-      {/* Sticky Mobile Top Bar */}
-      <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-2.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90 lg:hidden">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
-            <ShieldCheck className="h-4 w-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-bold leading-tight text-slate-900 dark:text-white">
-              Школьный Табель
+    <div className={cn("layout", !isMobileNav && "lg:flex-row")}>
+      {/* Sticky Mobile / Narrow Top Bar */}
+      {isMobileNav && (
+        <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-2.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
+              <ShieldCheck className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-bold leading-tight text-slate-900 dark:text-white">
+                Школьный Табель
+              </div>
+              <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{school.name}</div>
             </div>
-            <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{school.name}</div>
           </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-            title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
-            className="sm h-9 w-9 p-0"
-          >
-            {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Открыть меню"
-            className="sm h-9 w-9 p-0"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-        </div>
-      </header>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+              title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
+              className="sm h-9 w-9 p-0"
+            >
+              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Открыть меню"
+              className="sm h-9 w-9 p-0"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+      )}
 
       {/* Desktop Sidebar */}
-      <aside className="sidebar hidden lg:flex">
-        {sidebarSchoolCard}
-        <nav className="flex flex-1 flex-col gap-1">
-          {navItems.map((item) => {
-            const active = location.pathname === item.to;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={cn(
-                  "relative flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium no-underline transition-colors",
-                  active
-                    ? "text-emerald-700 dark:text-emerald-300"
-                    : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
-                )}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="nav-pill"
-                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 rounded-lg bg-emerald-500/12 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15"
-                  />
-                )}
-                <span className="relative z-10 flex items-center gap-2.5">
-                  {item.icon}
-                  <span>{item.label}</span>
-                </span>
-              </NavLink>
-            );
-          })}
-        </nav>
-        {sidebarFooter}
-      </aside>
+      {!isMobileNav && (
+        <aside className="sidebar flex">
+          {sidebarSchoolCard}
+          <nav className="flex flex-1 flex-col gap-1">
+            {navItems.map((item) => {
+              const active = location.pathname === item.to;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={cn(
+                    "relative flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium no-underline transition-colors",
+                    active
+                      ? "text-emerald-700 dark:text-emerald-300"
+                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="nav-pill"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                      className="absolute inset-0 rounded-lg bg-emerald-500/12 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-2.5">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                </NavLink>
+              );
+            })}
+          </nav>
+          {sidebarFooter}
+        </aside>
+      )}
 
       {/* Mobile Slide-Over Drawer */}
       <AnimatePresence>
-        {drawerOpen && (
+        {isMobileNav && drawerOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 z-50 flex bg-slate-950/50 backdrop-blur-sm lg:hidden"
+            className="fixed inset-0 z-50 flex bg-slate-950/50 backdrop-blur-sm"
           >
             <motion.aside
               initial={{ x: "-100%" }}
@@ -292,39 +313,54 @@ export default function App() {
               <Route path="/settings" element={<SettingsPage />} />
             </>
           )}
+          <Route path="/checkin" element={<CheckInPage />} />
           <Route path="/me" element={<MyHistoryPage />} />
-          <Route path="*" element={<Navigate to={isAdmin ? "/presence" : "/me"} replace />} />
+          <Route path="*" element={<Navigate to={defaultRoute} replace />} />
         </Routes>
       </main>
 
       {/* Fixed Mobile Bottom Navigation Bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden">
-        {bottomItems.map((item) => {
-          const active = location.pathname === item.to;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={cn(
-                "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10.5px] font-medium no-underline transition-colors",
-                active
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
-              )}
-            >
-              <span
+      {isMobileNav && (
+        <nav className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+          {bottomTabs.map((item) => {
+            const active = location.pathname === item.to;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
                 className={cn(
-                  "flex h-7 w-10 items-center justify-center rounded-full transition-colors",
-                  active && "bg-emerald-500/15",
+                  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10.5px] font-medium no-underline transition-colors",
+                  active
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
                 )}
               >
-                {item.icon}
+                <span
+                  className={cn(
+                    "flex h-7 w-10 items-center justify-center rounded-full transition-colors",
+                    active && "bg-emerald-500/15",
+                  )}
+                >
+                  {item.icon}
+                </span>
+                <span className="truncate">{item.shortLabel}</span>
+              </NavLink>
+            );
+          })}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg border-0 bg-transparent py-1 text-[10.5px] font-medium text-slate-500 hover:bg-transparent hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            >
+              <span className="flex h-7 w-10 items-center justify-center rounded-full">
+                <Menu className="h-4 w-4" />
               </span>
-              <span className="truncate">{item.shortLabel}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
+              <span className="truncate">Ещё</span>
+            </button>
+          )}
+        </nav>
+      )}
     </div>
   );
 }

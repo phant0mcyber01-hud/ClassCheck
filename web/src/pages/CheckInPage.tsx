@@ -1,0 +1,474 @@
+import { useCallback, useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Fingerprint,
+  Loader2,
+  LogIn,
+  LogOut,
+  MapPin,
+  RefreshCw,
+  ShieldCheck,
+  WifiOff,
+  XCircle,
+} from "lucide-react";
+import { useAuth } from "../auth";
+import { PageTransition } from "../components/ui";
+import { supabase } from "../supabase";
+import type { EventType } from "../types";
+import { formatTime, humanError } from "../utils";
+
+interface TodayState {
+  last_event: EventType | null;
+  last_timestamp: string | null;
+  first_in: string | null;
+}
+
+interface GpsFix {
+  lat: number;
+  lng: number;
+  accuracy: number;
+}
+
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLng = rad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(a));
+}
+
+function toBase64Url(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(s: string): ArrayBuffer {
+  const pad = s.length % 4 === 0 ? "" : "=".repeat(4 - (s.length % 4));
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function getOnePosition(timeoutMs: number): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: timeoutMs,
+      maximumAge: 0,
+    });
+  });
+}
+
+async function measureBestGps(): Promise<GpsFix> {
+  if (!navigator.geolocation) {
+    throw new Error("Браузер не поддерживает определение геолокации");
+  }
+  if (!window.isSecureContext && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+    throw new Error("Для работы GPS и Face ID сайт должен открываться по защищённому соединению HTTPS");
+  }
+
+  const fixes: GpsFix[] = [];
+  const deadline = Date.now() + 4500;
+  let lastErr: GeolocationPositionError | null = null;
+
+  while (fixes.length < 3 && Date.now() < deadline) {
+    const remaining = Math.max(1500, deadline - Date.now());
+    try {
+      const pos = await getOnePosition(remaining);
+      fixes.push({
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+      });
+    } catch (e) {
+      const geoErr = e as GeolocationPositionError;
+      lastErr = geoErr;
+      if (geoErr?.code === 1) {
+        throw new Error("Нет разрешения на геолокацию. Разрешите доступ к GPS в настройках браузера");
+      }
+      if (fixes.length > 0) break;
+    }
+    if (fixes.length < 3 && Date.now() + 400 < deadline) {
+      await new Promise((r) => setTimeout(r, 450));
+    }
+  }
+
+  if (fixes.length === 0) {
+    if (lastErr?.code === 2) {
+      throw new Error("Не удалось определить координаты. Проверьте, включён ли GPS на смартфоне");
+    }
+    throw new Error("Таймаут определения местоположения. Подойдите к окну и повторите");
+  }
+
+  fixes.sort((a, b) => a.accuracy - b.accuracy);
+  return fixes[0];
+}
+
+async function verifyPlatformBiometric(userId: string, email: string | null, fullName: string): Promise<void> {
+  if (
+    typeof window === "undefined" ||
+    !("PublicKeyCredential" in window) ||
+    typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function"
+  ) {
+    throw new Error("Биометрия (WebAuthn) не поддерживается этим браузером. Используйте Safari на iPhone или Chrome на Android");
+  }
+
+  const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  if (!available) {
+    throw new Error(
+      "На этом устройстве не настроена биометрия (Face ID / Touch ID / отпечаток). Для отметки используйте смартфон с включённой биометрией",
+    );
+  }
+
+  const credStorageKey = `classcheck_bio_cred_${userId}`;
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const rpId = window.location.hostname;
+
+  const enroll = async () => {
+    const userBytes = new TextEncoder().encode(userId);
+    const cred = (await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: "Школьный Табель", id: rpId },
+        user: {
+          id: userBytes,
+          name: email ?? userId,
+          displayName: fullName,
+        },
+        pubKeyCredParams: [
+          { alg: -7, type: "public-key" },
+          { alg: -257, type: "public-key" },
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: "platform",
+          userVerification: "required",
+          residentKey: "preferred",
+        },
+        timeout: 60000,
+      },
+    })) as PublicKeyCredential | null;
+
+    if (!cred) throw new Error("Биометрическая проверка не пройдена");
+    localStorage.setItem(credStorageKey, toBase64Url(cred.rawId));
+  };
+
+  const existingId = localStorage.getItem(credStorageKey);
+  try {
+    if (!existingId) {
+      await enroll();
+      return;
+    }
+
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        rpId,
+        allowCredentials: [
+          {
+            id: fromBase64Url(existingId),
+            type: "public-key",
+            transports: ["internal"],
+          },
+        ],
+        userVerification: "required",
+        timeout: 60000,
+      },
+    });
+    if (!assertion) throw new Error("Биометрическая проверка не пройдена");
+  } catch (err) {
+    const domErr = err as DOMException;
+    if (domErr?.name === "InvalidStateError" || domErr?.name === "NotFoundError") {
+      localStorage.removeItem(credStorageKey);
+      await enroll();
+      return;
+    }
+    if (domErr?.name === "NotAllowedError" || domErr?.name === "AbortError") {
+      throw new Error("Биометрическая проверка отменена или не пройдена");
+    }
+    throw new Error(domErr?.message || "Не удалось выполнить биометрическую проверку");
+  }
+}
+
+function translateRpcError(msg: string): string {
+  if (msg.includes("MOCK_LOCATION")) return "Обнаружена подмена GPS. Отметка заблокирована";
+  if (msg.includes("OUT_OF_ZONE")) {
+    const d = /OUT_OF_ZONE:(\d+)/.exec(msg)?.[1];
+    return `Вы вне территории школы${d ? ` (дистанция ${d} м)` : ""}`;
+  }
+  if (msg.includes("ALREADY_CHECKED_IN")) return "Приход уже отмечен";
+  if (msg.includes("NOT_CHECKED_IN")) return "Сначала отметьте приход";
+  if (msg.includes("USER_INACTIVE")) return "Учётная запись деактивирована";
+  if (msg.includes("SCHOOL_NOT_SET")) return "Учётная запись не привязана к школе";
+  if (msg.includes("INVALID_COORDS")) return "Некорректные координаты. Повторите замер";
+  return humanError(msg);
+}
+
+export default function CheckInPage() {
+  const { profile, school } = useAuth();
+  const s = school!;
+  const tz = s.timezone;
+
+  const [today, setToday] = useState<TodayState | null>(null);
+  const [loadingToday, setLoadingToday] = useState(true);
+
+  const [locating, setLocating] = useState(false);
+  const [fix, setFix] = useState<GpsFix | null>(null);
+  const [distance, setDistance] = useState<number | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [online, setOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  const loadToday = useCallback(async () => {
+    setLoadingToday(true);
+    const { data, error } = await supabase.rpc("get_my_today");
+    if (!error) {
+      const rows = (data ?? []) as TodayState[];
+      setToday(rows[0] ?? { last_event: null, last_timestamp: null, first_in: null });
+    }
+    setLoadingToday(false);
+  }, []);
+
+  const refreshLocation = useCallback(async () => {
+    setLocating(true);
+    setLocationError(null);
+    try {
+      const measured = await measureBestGps();
+      const dist = haversineMeters(measured.lat, measured.lng, s.latitude, s.longitude);
+      setFix(measured);
+      setDistance(dist);
+    } catch (err) {
+      setFix(null);
+      setDistance(null);
+      setLocationError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLocating(false);
+    }
+  }, [s.latitude, s.longitude]);
+
+  useEffect(() => {
+    loadToday();
+    refreshLocation();
+  }, [loadToday, refreshLocation]);
+
+  const inZone = distance !== null && distance <= s.radius_meters;
+  const isInside = today?.last_event === "check_in";
+  const canAct = online && inZone && !locating && !submitting && !loadingToday;
+
+  async function handleMark(eventType: EventType) {
+    setActionError(null);
+    setActionSuccess(null);
+    if (!navigator.onLine) {
+      setActionError("Отметка невозможна: отсутствует подключение к сети");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      // 1. Свежий замер GPS
+      const freshFix = await measureBestGps();
+      const dist = haversineMeters(freshFix.lat, freshFix.lng, s.latitude, s.longitude);
+      setFix(freshFix);
+      setDistance(dist);
+
+      if (dist > s.radius_meters) {
+        throw new Error(`Вы вне территории школы (дистанция ${Math.round(dist)} м)`);
+      }
+
+      // 2. Биометрическая проверка Face ID / Touch ID / отпечатка
+      await verifyPlatformBiometric(profile!.id, profile!.email, profile!.full_name);
+
+      // 3. Отправка на сервер, время формируется на сервере
+      const { error } = await supabase.rpc("register_attendance", {
+        p_event_type: eventType,
+        p_lat: freshFix.lat,
+        p_lng: freshFix.lng,
+        p_is_mocked: false,
+      });
+      if (error) throw new Error(translateRpcError(error.message));
+
+      await loadToday();
+      setActionSuccess(eventType === "check_in" ? "Приход на работу зафиксирован" : "Уход с работы зафиксирован");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <PageTransition>
+      <div className="page-header">
+        <div>
+          <h1>Отметка посещаемости</h1>
+          <div className="muted small mt-0.5">
+            {s.name} • радиус геозоны {s.radius_meters} м
+          </div>
+        </div>
+        <button type="button" onClick={() => { loadToday(); refreshLocation(); }} disabled={locating || submitting}>
+          <RefreshCw className={locating ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+          Обновить GPS
+        </button>
+      </div>
+
+      <div className="mx-auto max-w-xl space-y-4">
+        {!online && (
+          <div className="error flex items-center gap-2.5">
+            <WifiOff className="h-5 w-5 shrink-0" />
+            <span>Отметка невозможна: отсутствует подключение к сети</span>
+          </div>
+        )}
+
+        {/* Статус геозоны */}
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`card relative overflow-hidden border-2 ${
+            locating && !fix
+              ? "border-slate-200 dark:border-slate-800"
+              : locationError
+                ? "border-rose-300 bg-rose-50/70 dark:border-rose-900 dark:bg-rose-950/30"
+                : inZone
+                  ? "border-emerald-300 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30"
+                  : "border-rose-300 bg-rose-50/70 dark:border-rose-900 dark:bg-rose-950/30"
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <span
+              className={`mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                locating && !fix
+                  ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                  : inZone
+                    ? "bg-emerald-600 text-white"
+                    : "bg-rose-600 text-white"
+              }`}
+            >
+              {locating && !fix ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : inZone ? (
+                <CheckCircle2 className="h-5 w-5" />
+              ) : (
+                <XCircle className="h-5 w-5" />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                {locating && !fix
+                  ? "Определяем местоположение…"
+                  : locationError
+                    ? locationError
+                    : distance !== null
+                      ? inZone
+                        ? `Вы находитесь в школе (дистанция ${Math.round(distance)} м)`
+                        : `Вы вне территории школы (дистанция ${Math.round(distance)} м)`
+                      : "Координаты ещё не получены"}
+              </div>
+              {fix && (
+                <div className="muted mt-1 flex items-center gap-1.5 text-xs">
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span>
+                    Точность GPS: ±{Math.round(fix.accuracy)} м (допустимый радиус: {s.radius_meters} м)
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        </motion.div>
+
+        {/* Статус смены сегодня */}
+        <div className="card">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <Clock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <span>Состояние на сегодня</span>
+            </div>
+            {today?.last_event && (
+              <span className={`badge ${isInside ? "ok" : "neutral"}`}>
+                {isInside ? "В школе" : "Смена завершена"}
+              </span>
+            )}
+          </div>
+          <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            {loadingToday
+              ? "Загрузка статуса…"
+              : !today?.last_event
+                ? "Отметок за сегодня пока нет."
+                : isInside
+                  ? `На работе с ${formatTime(today.first_in ?? today.last_timestamp, tz)} (${tz})`
+                  : `Приход: ${formatTime(today.first_in, tz)} • Уход: ${formatTime(today.last_timestamp, tz)}`}
+          </div>
+        </div>
+
+        {actionError && (
+          <div className="error flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+        )}
+
+        {actionSuccess && (
+          <div className="success flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{actionSuccess}</span>
+          </div>
+        )}
+
+        {/* Кнопки отметки с биометрией */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            disabled={!canAct || isInside}
+            onClick={() => handleMark("check_in")}
+            className="primary h-14 text-base font-semibold"
+          >
+            {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogIn className="h-5 w-5" />}
+            Пришел на работу
+          </button>
+
+          <button
+            type="button"
+            disabled={!canAct || !isInside}
+            onClick={() => handleMark("check_out")}
+            className="h-14 border-2 border-slate-300 bg-white text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800"
+          >
+            {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogOut className="h-5 w-5" />}
+            Ушел с работы
+          </button>
+        </div>
+
+        <div className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-white/70 p-3.5 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+          <div className="mt-0.5 flex shrink-0 items-center gap-1 text-emerald-600 dark:text-emerald-400">
+            <Fingerprint className="h-4 w-4" />
+            <ShieldCheck className="h-4 w-4" />
+          </div>
+          <span>
+            Подтверждение выполняется через <strong>Face ID / Touch ID / отпечаток пальца</strong> (WebAuthn) без
+            передачи биометрии на сервер. Время события фиксируется сервером в UTC. На iPhone нажмите «Поделиться» →
+            «На экран Домой», чтобы открывать как приложение.
+          </span>
+        </div>
+      </div>
+    </PageTransition>
+  );
+}
