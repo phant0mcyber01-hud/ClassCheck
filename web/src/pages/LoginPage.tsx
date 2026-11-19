@@ -55,7 +55,7 @@ export default function LoginPage() {
                 required
                 autoFocus
                 placeholder="zavuch@school.ru"
-                className="w-full pl-9"
+                className="w-full pl-10"
               />
             </div>
           </label>
@@ -70,7 +70,7 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 placeholder="••••••••"
-                className="w-full pl-9"
+                className="w-full pl-10"
               />
             </div>
           </label>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Calendar, CalendarDays, Clock, Edit3, LogIn, LogOut, Timer } from "lucide-react";
+import { CalendarDays, Clock, Edit3, Loader2, LogIn, LogOut, Timer } from "lucide-react";
 import { useAuth } from "../auth";
 import { MagicKpiCard, PageTransition } from "../components/ui";
 import { supabase } from "../supabase";
@@ -96,7 +96,7 @@ export default function MyHistoryPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <MagicKpiCard
           label="Отработано за месяц"
           value={`${formatMinutes(totalMinutes)} ч`}
@@ -109,99 +109,132 @@ export default function MyHistoryPage() {
           icon={<CalendarDays className="h-4 w-4" />}
           tone="neutral"
         />
-        <MagicKpiCard
-          label="В среднем за день"
-          value={`${formatMinutes(avgMinutes)} ч`}
-          icon={<Timer className="h-4 w-4" />}
-          tone="amber"
-        />
+        <div className="col-span-2 sm:col-span-1">
+          <MagicKpiCard
+            label="В среднем за день"
+            value={`${formatMinutes(avgMinutes)} ч`}
+            icon={<Timer className="h-4 w-4" />}
+            tone="amber"
+          />
+        </div>
       </div>
 
       <div className="toolbar">
         <label>
           Месяц
-          <div className="relative">
-            <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="month"
-              value={month}
-              max={currentMonth}
-              onChange={(e) => setMonth(e.target.value)}
-              className="pl-9"
-            />
-          </div>
+          <input type="month" value={month} max={currentMonth} onChange={(e) => setMonth(e.target.value)} />
         </label>
       </div>
 
       {error && <div className="error">{error}</div>}
 
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Дата</th>
-              <th>Отметки</th>
-              <th>Отработано</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={3} className="muted py-8 text-center">
-                  Загрузка…
-                </td>
-              </tr>
-            ) : byDay.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="muted py-8 text-center">
-                  За этот месяц отметок нет
-                </td>
-              </tr>
-            ) : (
-              byDay.map(([day, dayLogs]) => {
-                let mins = 0;
-                let openIn: number | null = null;
-                for (const l of dayLogs) {
-                  if (l.event_type === "check_in") openIn = new Date(l.server_timestamp).getTime();
-                  else if (openIn !== null) {
-                    mins += Math.round((new Date(l.server_timestamp).getTime() - openIn) / 60000);
-                    openIn = null;
-                  }
+      {loading ? (
+        <div className="card flex items-center justify-center gap-2 py-10 text-sm text-slate-500 dark:text-slate-400">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Загрузка…</span>
+        </div>
+      ) : byDay.length === 0 ? (
+        <div className="card py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          За этот месяц отметок нет
+        </div>
+      ) : (
+        <>
+          {/* Мобильный список */}
+          <div className="grid gap-2.5 md:hidden">
+            {byDay.map(([day, dayLogs]) => {
+              let mins = 0;
+              let openIn: number | null = null;
+              for (const l of dayLogs) {
+                if (l.event_type === "check_in") openIn = new Date(l.server_timestamp).getTime();
+                else if (openIn !== null) {
+                  mins += Math.round((new Date(l.server_timestamp).getTime() - openIn) / 60000);
+                  openIn = null;
                 }
-                return (
-                  <tr key={day}>
-                    <td className="tabular-nums">
-                      <strong>{day.split("-").reverse().join(".")}</strong>
-                    </td>
-                    <td>
-                      <div className="actions">
-                        {dayLogs.map((l) => (
-                          <span
-                            key={l.id}
-                            className={`badge ${l.is_manual ? "manual" : l.event_type === "check_in" ? "ok" : "neutral"}`}
-                            title={l.is_manual ? `Исправлено завучем: ${l.edit_reason ?? ""}` : undefined}
-                          >
-                            {l.event_type === "check_in" ? (
-                              <LogIn className="h-3 w-3" />
-                            ) : (
-                              <LogOut className="h-3 w-3" />
-                            )}
-                            {l.event_type === "check_in" ? "Приход" : "Уход"} {formatTime(l.server_timestamp, tz)}
-                            {l.is_manual && <Edit3 className="h-3 w-3" />}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="tabular-nums">
-                      <strong>{formatMinutes(mins)}</strong>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+              }
+              return (
+                <div key={day} className="card space-y-2.5 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="tabular-nums text-slate-900 dark:text-white">
+                      {day.split("-").reverse().join(".")}
+                    </strong>
+                    <strong className="tabular-nums text-emerald-700 dark:text-emerald-300">
+                      {formatMinutes(mins)} ч
+                    </strong>
+                  </div>
+                  <div className="actions">
+                    {dayLogs.map((l) => (
+                      <span
+                        key={l.id}
+                        className={`badge ${l.is_manual ? "manual" : l.event_type === "check_in" ? "ok" : "neutral"}`}
+                        title={l.is_manual ? `Исправлено завучем: ${l.edit_reason ?? ""}` : undefined}
+                      >
+                        {l.event_type === "check_in" ? <LogIn className="h-3 w-3" /> : <LogOut className="h-3 w-3" />}
+                        {l.event_type === "check_in" ? "Приход" : "Уход"} {formatTime(l.server_timestamp, tz)}
+                        {l.is_manual && <Edit3 className="h-3 w-3" />}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Десктопная таблица */}
+          <div className="table-wrap hidden md:block">
+            <table>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Отметки</th>
+                  <th>Отработано</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byDay.map(([day, dayLogs]) => {
+                  let mins = 0;
+                  let openIn: number | null = null;
+                  for (const l of dayLogs) {
+                    if (l.event_type === "check_in") openIn = new Date(l.server_timestamp).getTime();
+                    else if (openIn !== null) {
+                      mins += Math.round((new Date(l.server_timestamp).getTime() - openIn) / 60000);
+                      openIn = null;
+                    }
+                  }
+                  return (
+                    <tr key={day}>
+                      <td className="tabular-nums">
+                        <strong>{day.split("-").reverse().join(".")}</strong>
+                      </td>
+                      <td>
+                        <div className="actions">
+                          {dayLogs.map((l) => (
+                            <span
+                              key={l.id}
+                              className={`badge ${l.is_manual ? "manual" : l.event_type === "check_in" ? "ok" : "neutral"}`}
+                              title={l.is_manual ? `Исправлено завучем: ${l.edit_reason ?? ""}` : undefined}
+                            >
+                              {l.event_type === "check_in" ? (
+                                <LogIn className="h-3 w-3" />
+                              ) : (
+                                <LogOut className="h-3 w-3" />
+                              )}
+                              {l.event_type === "check_in" ? "Приход" : "Уход"} {formatTime(l.server_timestamp, tz)}
+                              {l.is_manual && <Edit3 className="h-3 w-3" />}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="tabular-nums">
+                        <strong>{formatMinutes(mins)}</strong>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </PageTransition>
   );
 }

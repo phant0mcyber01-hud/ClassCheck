@@ -232,12 +232,12 @@ export default function TimesheetPage() {
           <h1>Электронный табель</h1>
           <div className="muted small mt-0.5">Сводка отработанного времени по дням и выгрузка отчётов</div>
         </div>
-        <div className="actions">
-          <button type="button" onClick={exportCsv} disabled={loading || rows.length === 0}>
+        <div className="actions w-full sm:w-auto">
+          <button type="button" onClick={exportCsv} disabled={loading || rows.length === 0} className="flex-1 sm:flex-none">
             <FileDown className="h-4 w-4" />
             Экспорт CSV
           </button>
-          <button type="button" className="primary" onClick={exportXlsx} disabled={loading || exporting}>
+          <button type="button" className="primary flex-1 sm:flex-none" onClick={exportXlsx} disabled={loading || exporting}>
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
             {exporting ? "Формирование…" : "Скачать Excel (.xlsx)"}
           </button>
@@ -283,12 +283,12 @@ export default function TimesheetPage() {
           </select>
         </label>
 
-        <div className="ml-auto inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-700 dark:bg-slate-800/80">
+        <div className="inline-flex w-full rounded-lg border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-700 dark:bg-slate-800/80 sm:ml-auto sm:w-auto">
           <button
             type="button"
             onClick={() => setViewMode("matrix")}
             className={cn(
-              "sm border-0 px-3 py-1.5",
+              "sm flex-1 border-0 px-3 py-1.5 sm:flex-none",
               viewMode === "matrix"
                 ? "bg-white text-emerald-700 shadow-sm dark:bg-slate-900 dark:text-emerald-300"
                 : "bg-transparent text-slate-600 hover:bg-transparent dark:text-slate-300",
@@ -301,7 +301,7 @@ export default function TimesheetPage() {
             type="button"
             onClick={() => setViewMode("list")}
             className={cn(
-              "sm border-0 px-3 py-1.5",
+              "sm flex-1 border-0 px-3 py-1.5 sm:flex-none",
               viewMode === "list"
                 ? "bg-white text-emerald-700 shadow-sm dark:bg-slate-900 dark:text-emerald-300"
                 : "bg-transparent text-slate-600 hover:bg-transparent dark:text-slate-300",
@@ -315,36 +315,33 @@ export default function TimesheetPage() {
 
       {error && <div className="error">{error}</div>}
 
-      {viewMode === "matrix" ? (
-        <div className="table-wrap matrix">
-          <table>
-            <thead>
-              <tr>
-                <th className="sticky">Сотрудник</th>
-                {days.map((d) => (
-                  <th key={d} className="day-col" title={d}>
-                    {d.slice(8, 10)}
-                  </th>
-                ))}
-                <th>Дн.</th>
-                <th>Итого</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
+      {loading ? (
+        <div className="card flex items-center justify-center gap-2 py-10 text-sm text-slate-500 dark:text-slate-400">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Загрузка…</span>
+        </div>
+      ) : viewMode === "matrix" ? (
+        displayedUsers.length === 0 ? (
+          <div className="card py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+            Нет данных за период
+          </div>
+        ) : (
+          <div className="table-wrap matrix">
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={days.length + 3} className="muted py-8 text-center">
-                    Загрузка…
-                  </td>
+                  <th className="sticky">Сотрудник</th>
+                  {days.map((d) => (
+                    <th key={d} className="day-col" title={d}>
+                      {d.slice(8, 10)}
+                    </th>
+                  ))}
+                  <th>Дн.</th>
+                  <th>Итого</th>
                 </tr>
-              ) : displayedUsers.length === 0 ? (
-                <tr>
-                  <td colSpan={days.length + 3} className="muted py-8 text-center">
-                    Нет данных за период
-                  </td>
-                </tr>
-              ) : (
-                displayedUsers.map((u) => {
+              </thead>
+              <tbody>
+                {displayedUsers.map((u) => {
                   let totalMin = 0;
                   let workedDays = 0;
                   return (
@@ -373,7 +370,11 @@ export default function TimesheetPage() {
                                   : "Нажмите, чтобы добавить отметку"
                               }
                             >
-                              <span className={r ? "font-medium text-slate-800 dark:text-slate-100" : "text-slate-300 dark:text-slate-600"}>
+                              <span
+                                className={
+                                  r ? "font-medium text-slate-800 dark:text-slate-100" : "text-slate-300 dark:text-slate-600"
+                                }
+                              >
                                 {r ? formatMinutes(r.worked_minutes) : "·"}
                               </span>
                               {r?.has_manual && (
@@ -391,39 +392,82 @@ export default function TimesheetPage() {
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : rows.length === 0 ? (
+        <div className="card py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          Записей за период нет
         </div>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Сотрудник</th>
-                <th>Дата</th>
-                <th>Первый приход</th>
-                <th>Последний уход</th>
-                <th>Отработано</th>
-                <th>Правки</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
+        <>
+          {/* Мобильный список в режиме «Список» */}
+          <div className="grid gap-2.5 md:hidden">
+            {rows.map((r) => {
+              const d = String(r.work_date).slice(0, 10);
+              const u = staffMap[r.user_id];
+              return (
+                <div key={`${r.user_id}:${d}`} className="card space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Avatar name={r.full_name} role={u?.role} size="md" />
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-slate-900 dark:text-white">{r.full_name}</div>
+                        <div className="tabular-nums text-xs text-slate-500 dark:text-slate-400">
+                          {d.split("-").reverse().join(".")}
+                        </div>
+                      </div>
+                    </div>
+                    <strong className="tabular-nums text-emerald-700 dark:text-emerald-300">
+                      {formatMinutes(r.worked_minutes)} ч
+                    </strong>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs dark:bg-slate-800/50">
+                    <div>
+                      <span className="muted block">Первый приход</span>
+                      <strong className="tabular-nums">{formatTime(r.first_in, tz)}</strong>
+                    </div>
+                    <div>
+                      <span className="muted block">Последний уход</span>
+                      <strong className="tabular-nums">{formatTime(r.last_out, tz)}</strong>
+                    </div>
+                  </div>
+
+                  <div>
+                    {r.has_manual ? (
+                      <button type="button" className="badge-btn" onClick={() => u && openCell(u, d)}>
+                        <Edit3 className="h-3 w-3" />
+                        Ручная правка
+                      </button>
+                    ) : (
+                      <button type="button" className="sm w-full" onClick={() => u && openCell(u, d)}>
+                        Подробнее
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Десктопная таблица в режиме «Список» */}
+          <div className="table-wrap hidden md:block">
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={6} className="muted py-8 text-center">
-                    Загрузка…
-                  </td>
+                  <th>Сотрудник</th>
+                  <th>Дата</th>
+                  <th>Первый приход</th>
+                  <th>Последний уход</th>
+                  <th>Отработано</th>
+                  <th>Правки</th>
                 </tr>
-              ) : rows.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="muted py-8 text-center">
-                    Записей за период нет
-                  </td>
-                </tr>
-              ) : (
-                rows.map((r) => {
+              </thead>
+              <tbody>
+                {rows.map((r) => {
                   const d = String(r.work_date).slice(0, 10);
                   const u = staffMap[r.user_id];
                   return (
@@ -459,15 +503,15 @@ export default function TimesheetPage() {
                       </td>
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       <div className="muted small flex items-center gap-1.5">
-        <Edit3 className="h-3.5 w-3.5 text-amber-500" />
+        <Edit3 className="h-3.5 w-3.5 shrink-0 text-amber-500" />
         <span>
           Нажмите на любую ячейку, чтобы увидеть отметки за день, просмотреть историю ручных правок или внести
           корректировку.
