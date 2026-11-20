@@ -18,7 +18,14 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "./auth";
-import { Avatar, cn, useScreenSize } from "./components/ui";
+import {
+  Avatar,
+  DesignSwitcherBar,
+  DesignVariantProvider,
+  cn,
+  useDesignVariant,
+  useScreenSize,
+} from "./components/ui";
 import LoginPage from "./pages/LoginPage";
 import PresencePage from "./pages/PresencePage";
 import TimesheetPage from "./pages/TimesheetPage";
@@ -27,6 +34,7 @@ import StaffPage from "./pages/StaffPage";
 import SettingsPage from "./pages/SettingsPage";
 import MyHistoryPage from "./pages/MyHistoryPage";
 import CheckInPage from "./pages/CheckInPage";
+import DesignShowcasePage from "./pages/DesignShowcasePage";
 
 interface NavItem {
   to: string;
@@ -36,8 +44,17 @@ interface NavItem {
 }
 
 export default function App() {
+  return (
+    <DesignVariantProvider>
+      <AppShell />
+    </DesignVariantProvider>
+  );
+}
+
+function AppShell() {
   const { loading, session, profile, school, signOut } = useAuth();
   const location = useLocation();
+  const { variant } = useDesignVariant();
   const { isPhone, isMobileNav, isTouchDevice } = useScreenSize();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -53,6 +70,11 @@ export default function App() {
   useEffect(() => {
     setDrawerOpen(false);
   }, [location.pathname]);
+
+  // Страница презентации 3 вариантов доступна без входа в систему
+  if (location.pathname === "/demo") {
+    return <DesignShowcasePage />;
+  }
 
   if (loading) {
     return (
@@ -88,6 +110,9 @@ export default function App() {
   }
 
   const isAdmin = profile.role === "admin";
+  const isAcademic = variant === "academic";
+  const isMinimalTopNav = variant === "minimal" && !isMobileNav;
+
   const navItems: NavItem[] = [
     ...(isAdmin
       ? [
@@ -110,30 +135,51 @@ export default function App() {
 
   const bottomTabs = isAdmin
     ? [
-        navItems[0], // Монитор
-        navItems[1], // Табель
-        navItems[2], // Журнал
-        navItems[5], // Отметка
+        navItems[0],
+        navItems[1],
+        navItems[2],
+        navItems[5],
       ]
     : navItems;
 
+  const emblemBadge = isAcademic
+    ? "rounded-md bg-amber-500 text-slate-950"
+    : variant === "minimal"
+      ? "rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white"
+      : "rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white";
+
   const sidebarSchoolCard = (
-    <div className="mb-4 rounded-xl border border-slate-200/80 bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/60 p-3 dark:border-slate-800 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900">
+    <div
+      className={cn(
+        "mb-4 p-3",
+        isAcademic
+          ? "rounded-md border border-blue-800/80 bg-blue-950/70"
+          : "rounded-xl border border-slate-200/80 bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/60 dark:border-slate-800 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900",
+      )}
+    >
       <div className="flex items-center gap-2.5">
-        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
+        <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center shadow-sm", emblemBadge)}>
           <ShieldCheck className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <div className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+          <div className={cn("truncate text-sm font-bold tracking-tight", isAcademic ? "text-white" : "text-slate-900 dark:text-white")}>
             Школьный Табель
           </div>
-          <div className="truncate text-xs text-slate-500 dark:text-slate-400" title={school.name}>
+          <div
+            className={cn("truncate text-xs", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}
+            title={school.name}
+          >
             {school.name}
           </div>
         </div>
       </div>
-      <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-        <span className="rounded-full bg-white/80 px-2 py-0.5 font-medium ring-1 ring-slate-200/80 dark:bg-slate-800/80 dark:ring-slate-700">
+      <div className={cn("mt-2.5 flex items-center justify-between text-[11px]", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}>
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 font-medium",
+            isAcademic ? "bg-blue-900/70 text-amber-300" : "bg-white/80 ring-1 ring-slate-200/80 dark:bg-slate-800/80 dark:ring-slate-700",
+          )}
+        >
           {school.timezone}
         </span>
         <span>с {school.work_start_time.slice(0, 5)}</span>
@@ -142,12 +188,14 @@ export default function App() {
   );
 
   const sidebarFooter = (
-    <div className="mt-4 border-t border-slate-200/80 pt-3 dark:border-slate-800">
-      <div className="flex items-center gap-2.5 rounded-xl bg-slate-50/90 p-2.5 dark:bg-slate-800/50">
+    <div className={cn("mt-4 border-t pt-3", isAcademic ? "border-blue-900/80" : "border-slate-200/80 dark:border-slate-800")}>
+      <div className={cn("flex items-center gap-2.5 rounded-xl p-2.5", isAcademic ? "bg-blue-950/70" : "bg-slate-50/90 dark:bg-slate-800/50")}>
         <Avatar name={profile.full_name} role={profile.role} size="md" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-semibold text-slate-900 dark:text-white">{profile.full_name}</div>
-          <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+          <div className={cn("truncate text-xs font-semibold", isAcademic ? "text-white" : "text-slate-900 dark:text-white")}>
+            {profile.full_name}
+          </div>
+          <div className={cn("truncate text-[11px]", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}>
             {isAdmin ? "Завуч / администратор" : "Учитель"}
           </div>
         </div>
@@ -163,7 +211,12 @@ export default function App() {
       <button
         type="button"
         onClick={signOut}
-        className="mt-2 w-full justify-start border-transparent bg-transparent text-xs text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+        className={cn(
+          "mt-2 w-full justify-start border-transparent bg-transparent text-xs",
+          isAcademic
+            ? "text-blue-200 hover:bg-blue-900/60 hover:text-white"
+            : "text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300",
+        )}
       >
         <LogOut className="h-3.5 w-3.5" />
         Выйти из аккаунта
@@ -172,19 +225,28 @@ export default function App() {
   );
 
   return (
-    <div className={cn("layout", !isMobileNav && "lg:flex-row")}>
+    <div className={cn("layout", !isMobileNav && !isMinimalTopNav && "lg:flex-row")}>
       {/* Sticky Mobile / Narrow Top Bar */}
       {isMobileNav && (
-        <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-2.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
+        <header
+          className={cn(
+            "sticky top-0 z-40 flex items-center justify-between gap-3 border-b px-4 py-2.5 backdrop-blur-md",
+            isAcademic
+              ? "border-blue-900 bg-[#0f2547] text-white"
+              : "border-slate-200/80 bg-white/90 dark:border-slate-800 dark:bg-slate-900/90",
+          )}
+        >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
+            <span className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center shadow-sm", emblemBadge)}>
               <ShieldCheck className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold leading-tight text-slate-900 dark:text-white">
+              <div className={cn("truncate text-sm font-bold leading-tight", isAcademic ? "text-white" : "text-slate-900 dark:text-white")}>
                 Школьный Табель
               </div>
-              <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{school.name}</div>
+              <div className={cn("truncate text-[11px]", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}>
+                {school.name}
+              </div>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -208,8 +270,70 @@ export default function App() {
         </header>
       )}
 
-      {/* Desktop Sidebar */}
-      {!isMobileNav && (
+      {/* Вариант 3 (Minimal Indigo): Верхняя горизонтальная панель-капсула на десктопе */}
+      {isMinimalTopNav && (
+        <header className="sticky top-0 z-40 px-8 pt-4">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 rounded-full border border-slate-200/70 bg-white/90 px-4 py-2 shadow-lg shadow-indigo-500/5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
+            <div className="flex items-center gap-2.5 pl-1">
+              <span className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-sm", emblemBadge)}>
+                <ShieldCheck className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold leading-tight text-slate-900 dark:text-white">
+                  Школьный Табель
+                </div>
+                <div className="max-w-[160px] truncate text-[11px] text-slate-500 dark:text-slate-400">
+                  {school.name}
+                </div>
+              </div>
+            </div>
+
+            <nav className="flex flex-wrap items-center gap-1">
+              {navItems.map((item) => {
+                const active = location.pathname === item.to;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold no-underline transition-all",
+                      active
+                        ? "bg-indigo-600 text-white shadow-sm"
+                        : "text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-800",
+                    )}
+                  >
+                    {item.icon}
+                    <span>{item.shortLabel}</span>
+                  </NavLink>
+                );
+              })}
+            </nav>
+
+            <div className="flex items-center gap-2">
+              <Avatar name={profile.full_name} role={profile.role} size="sm" />
+              <button
+                type="button"
+                onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+                title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
+                className="sm h-8 w-8 rounded-full p-0"
+              >
+                {theme === "light" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={signOut}
+                title="Выйти"
+                className="sm h-8 w-8 rounded-full p-0 text-slate-500 hover:text-rose-600"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
+
+      {/* Варианты 1 и 2: Левый сайдбар на десктопе */}
+      {!isMobileNav && !isMinimalTopNav && (
         <aside className="sidebar flex">
           {sidebarSchoolCard}
           <nav className="flex flex-1 flex-col gap-1">
@@ -220,17 +344,27 @@ export default function App() {
                   key={item.to}
                   to={item.to}
                   className={cn(
-                    "relative flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium no-underline transition-colors",
-                    active
-                      ? "text-emerald-700 dark:text-emerald-300"
-                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
+                    "relative flex items-center gap-2.5 px-3 py-2.5 text-[13.5px] font-medium no-underline transition-colors",
+                    isAcademic ? "rounded-md" : "rounded-lg",
+                    isAcademic
+                      ? active
+                        ? "text-slate-950 font-semibold"
+                        : "text-blue-100 hover:bg-blue-900/60 hover:text-white"
+                      : active
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
                   )}
                 >
                   {active && (
                     <motion.span
                       layoutId="nav-pill"
                       transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                      className="absolute inset-0 rounded-lg bg-emerald-500/12 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15"
+                      className={cn(
+                        "absolute inset-0",
+                        isAcademic
+                          ? "rounded-md bg-amber-400 shadow-sm"
+                          : "rounded-lg bg-emerald-500/12 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15",
+                      )}
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-2.5">
@@ -261,10 +395,17 @@ export default function App() {
               exit={{ x: "-100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 34 }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+              className={cn(
+                "flex h-full w-72 max-w-[85vw] flex-col border-r p-4 shadow-2xl",
+                isAcademic
+                  ? "border-blue-900 bg-[#0f2547] text-white"
+                  : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900",
+              )}
             >
               <div className="mb-3 flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Меню</span>
+                <span className={cn("text-xs font-semibold uppercase tracking-wider", isAcademic ? "text-blue-200" : "text-slate-400")}>
+                  Меню
+                </span>
                 <button
                   type="button"
                   className="sm h-8 w-8 p-0"
@@ -285,9 +426,13 @@ export default function App() {
                       onClick={() => setDrawerOpen(false)}
                       className={cn(
                         "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium no-underline transition-colors",
-                        active
-                          ? "bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300"
-                          : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+                        isAcademic
+                          ? active
+                            ? "bg-amber-400 text-slate-950 font-semibold"
+                            : "text-blue-100 hover:bg-blue-900/60"
+                          : active
+                            ? "bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300"
+                            : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
                       )}
                     >
                       {item.icon}
@@ -302,7 +447,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <main className="content">
+      <main className={cn("content", isMinimalTopNav && "mx-auto w-full max-w-7xl")}>
+        <DesignSwitcherBar />
         <Routes>
           {isAdmin && (
             <>
@@ -331,14 +477,18 @@ export default function App() {
                 className={cn(
                   "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10.5px] font-medium no-underline transition-colors",
                   active
-                    ? "text-emerald-600 dark:text-emerald-400"
+                    ? isAcademic
+                      ? "text-blue-900 dark:text-amber-400"
+                      : variant === "minimal"
+                        ? "text-indigo-600 dark:text-indigo-400"
+                        : "text-emerald-600 dark:text-emerald-400"
                     : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
                 )}
               >
                 <span
                   className={cn(
                     "flex h-7 w-10 items-center justify-center rounded-full transition-colors",
-                    active && "bg-emerald-500/15",
+                    active && (isAcademic ? "bg-amber-400/25" : variant === "minimal" ? "bg-indigo-500/15" : "bg-emerald-500/15"),
                   )}
                 >
                   {item.icon}
