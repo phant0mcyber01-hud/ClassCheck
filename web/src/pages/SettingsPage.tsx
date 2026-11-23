@@ -114,7 +114,7 @@ export default function SettingsPage() {
         <form className="card flex flex-col gap-4 lg:col-span-7" onSubmit={submit}>
           <label>
             <span className="inline-flex items-center gap-1.5">
-              <Building2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Building2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               Название школы
             </span>
             <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -123,14 +123,14 @@ export default function SettingsPage() {
           <div className="form-grid">
             <label>
               <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                 Широта (latitude)
               </span>
               <input type="text" value={lat} onChange={(e) => setLat(e.target.value)} required />
             </label>
             <label>
               <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                 Долгота (longitude)
               </span>
               <input type="text" value={lng} onChange={(e) => setLng(e.target.value)} required />
@@ -139,11 +139,11 @@ export default function SettingsPage() {
 
           <div className="actions">
             <button type="button" onClick={detectHere}>
-              <Compass className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <Compass className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               Подставить текущие координаты браузера
             </button>
             <a
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-emerald-700 no-underline hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 no-underline hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/50"
               href={mapUrl}
               target="_blank"
               rel="noreferrer"
@@ -155,8 +155,8 @@ export default function SettingsPage() {
 
           <label>
             <span className="inline-flex items-center gap-1.5">
-              <Radar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              Радиус геозоны: <strong className="text-emerald-700 dark:text-emerald-300">{radius} м</strong> (от 50 до
+              <Radar className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              Радиус геозоны: <strong className="text-blue-700 dark:text-blue-300">{radius} м</strong> (от 50 до
               150 м по ТЗ)
             </span>
             <input
@@ -166,21 +166,21 @@ export default function SettingsPage() {
               step={5}
               value={radius}
               onChange={(e) => setRadius(Number(e.target.value))}
-              className="accent-emerald-600"
+              className="accent-blue-600"
             />
           </label>
 
           <div className="form-grid">
             <label>
               <span className="inline-flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Clock className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                 Начало смены (порог «Опоздал»)
               </span>
               <input type="time" value={workStart} onChange={(e) => setWorkStart(e.target.value)} required />
             </label>
             <label>
               <span className="inline-flex items-center gap-1.5">
-                <Globe className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Globe className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                 Часовой пояс школы
               </span>
               <select
@@ -216,9 +216,9 @@ export default function SettingsPage() {
         </form>
 
         <div className="card relative overflow-hidden lg:col-span-5 flex flex-col justify-between gap-4">
-          <span className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-400" />
+          <span className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-blue-700 via-blue-500 to-sky-400" />
           <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+            <div className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
               Параметры геофенсинга
             </div>
             <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{name || "Школа"}</h2>
@@ -227,12 +227,12 @@ export default function SettingsPage() {
           <div className="bg-grid-pattern relative flex h-48 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60">
             <span
               style={{ width: ringScale * 1.6, height: ringScale * 1.6 }}
-              className="absolute rounded-full border-2 border-dashed border-emerald-500/60 bg-emerald-500/10 transition-all duration-200"
+              className="absolute rounded-full border-2 border-dashed border-blue-500/60 bg-blue-500/10 transition-all duration-200"
             />
-            <span className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-white shadow-glow">
+            <span className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white shadow-glow">
               <MapPin className="h-5 w-5" />
             </span>
-            <span className="absolute bottom-2.5 right-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-slate-900/90 dark:text-emerald-300">
+            <span className="absolute bottom-2.5 right-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-blue-700 ring-1 ring-blue-500/20 dark:bg-slate-900/90 dark:text-blue-300">
               R = {radius} м
             </span>
           </div>

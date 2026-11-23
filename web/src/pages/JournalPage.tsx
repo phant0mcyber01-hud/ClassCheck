@@ -197,7 +197,7 @@ export default function JournalPage() {
 
                   {l.distance_to_school != null && (
                     <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                      <MapPin className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                      <MapPin className="h-3 w-3 text-blue-600 dark:text-blue-400" />
                       {Math.round(l.distance_to_school)} м
                     </span>
                   )}
@@ -287,7 +287,7 @@ export default function JournalPage() {
                     <td className="small muted">
                       {l.distance_to_school != null ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          <MapPin className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                          <MapPin className="h-3 w-3 text-blue-600 dark:text-blue-400" />
                           {Math.round(l.distance_to_school)} м ({l.client_lat?.toFixed(5)}, {l.client_lng?.toFixed(5)})
                         </span>
                       ) : (

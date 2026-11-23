@@ -1,6 +1,7 @@
-export type Role = "teacher" | "admin";
+export type Role = "teacher" | "admin" | "developer";
 export type EventType = "check_in" | "check_out";
 export type PresenceStatus = "in_school" | "late" | "absent" | "finished";
+export type TelemetryLevel = "info" | "action" | "warn" | "error";
 
 export interface School {
   id: string;
@@ -70,6 +71,23 @@ export interface TimesheetRow {
   last_out: string | null;
   worked_minutes: number;
   has_manual: boolean;
+}
+
+export interface TelemetryLog {
+  id: string;
+  user_id: string | null;
+  school_id: string | null;
+  user_name: string | null;
+  user_email: string | null;
+  user_role: string | null;
+  level: TelemetryLevel;
+  event_name: string;
+  message: string | null;
+  platform: string | null;
+  device_info: string | null;
+  route: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
 }
 
 export const EDIT_REASONS = ["Забыл телефон", "Разрядился аккумулятор", "Сбой датчика GPS"];

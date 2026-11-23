@@ -9,6 +9,7 @@ import {
   Mail,
   Search,
   Shield,
+  Terminal,
   UserCheck,
   UserPlus,
   UserX,
@@ -109,7 +110,7 @@ export default function StaffPage() {
           </div>
         </label>
         <div className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300 sm:ml-auto sm:w-auto">
-          <Users className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          <Users className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           <span>
             Всего: <strong>{staff.length}</strong> (активных: <strong>{activeCount}</strong>)
           </span>
@@ -144,7 +145,7 @@ export default function StaffPage() {
                     <div className="truncate font-semibold text-slate-900 dark:text-white">
                       {u.full_name}
                       {u.id === me!.id && (
-                        <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                        <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                           вы
                         </span>
                       )}
@@ -160,19 +161,7 @@ export default function StaffPage() {
               </div>
 
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  {u.role === "admin" ? (
-                    <>
-                      <Shield className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                      Завуч / Администратор
-                    </>
-                  ) : (
-                    <>
-                      <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                      Учитель
-                    </>
-                  )}
-                </span>
+                <RoleBadge role={u.role} />
               </div>
 
               <div className="actions pt-1">
@@ -219,7 +208,7 @@ export default function StaffPage() {
                       <div>
                         <strong className="text-slate-900 dark:text-white">{u.full_name}</strong>
                         {u.id === me!.id && (
-                          <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                          <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                             вы
                           </span>
                         )}
@@ -237,19 +226,7 @@ export default function StaffPage() {
                     )}
                   </td>
                   <td>
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                      {u.role === "admin" ? (
-                        <>
-                          <Shield className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                          Завуч / Администратор
-                        </>
-                      ) : (
-                        <>
-                          <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                          Учитель
-                        </>
-                      )}
-                    </span>
+                    <RoleBadge role={u.role} />
                   </td>
                   <td>
                     <span className={`badge ${u.is_active ? "ok" : "err"}`}>
@@ -287,6 +264,7 @@ export default function StaffPage() {
 
       {createOpen && (
         <CreateStaffModal
+          canAssignDeveloper={me?.role === "developer"}
           invokeAdminUsers={invokeAdminUsers}
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
@@ -301,6 +279,7 @@ export default function StaffPage() {
         <EditStaffModal
           user={editUser}
           isSelf={editUser.id === me!.id}
+          canAssignDeveloper={me?.role === "developer"}
           onClose={() => setEditUser(null)}
           onSaved={() => {
             setEditUser(null);
@@ -325,11 +304,38 @@ export default function StaffPage() {
   );
 }
 
+function RoleBadge({ role }: { role: Role }) {
+  if (role === "developer") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:ring-blue-800">
+        <Terminal className="h-3.5 w-3.5" />
+        Разработчик
+      </span>
+    );
+  }
+  if (role === "admin") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+        <Shield className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+        Завуч / Администратор
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+      <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+      Учитель
+    </span>
+  );
+}
+
 function CreateStaffModal({
+  canAssignDeveloper,
   invokeAdminUsers,
   onClose,
   onCreated,
 }: {
+  canAssignDeveloper: boolean;
   invokeAdminUsers: (body: Record<string, unknown>) => Promise<unknown>;
   onClose: () => void;
   onCreated: () => void;
@@ -367,7 +373,7 @@ function CreateStaffModal({
       >
         <div className="modal-header">
           <h2>
-            <UserPlus className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <UserPlus className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             Новый сотрудник
           </h2>
           <button type="button" className="sm" onClick={onClose} aria-label="Закрыть">
@@ -391,6 +397,7 @@ function CreateStaffModal({
           <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
             <option value="teacher">Учитель</option>
             <option value="admin">Завуч / Администратор</option>
+            {canAssignDeveloper && <option value="developer">Разработчик</option>}
           </select>
         </label>
         {error && <div className="error">{error}</div>}
@@ -411,11 +418,13 @@ function CreateStaffModal({
 function EditStaffModal({
   user,
   isSelf,
+  canAssignDeveloper,
   onClose,
   onSaved,
 }: {
   user: Profile;
   isSelf: boolean;
+  canAssignDeveloper: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -446,7 +455,7 @@ function EditStaffModal({
       >
         <div className="modal-header">
           <h2>
-            <Edit3 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <Edit3 className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             Редактирование сотрудника
           </h2>
           <button type="button" className="sm" onClick={onClose} aria-label="Закрыть">
@@ -462,6 +471,9 @@ function EditStaffModal({
           <select value={role} onChange={(e) => setRole(e.target.value as Role)} disabled={isSelf}>
             <option value="teacher">Учитель</option>
             <option value="admin">Завуч / Администратор</option>
+            {(canAssignDeveloper || user.role === "developer") && (
+              <option value="developer">Разработчик</option>
+            )}
           </select>
         </label>
         {error && <div className="error">{error}</div>}

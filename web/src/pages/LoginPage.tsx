@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { AlertCircle, Loader2, Lock, LogIn, Mail, Presentation, ShieldCheck } from "lucide-react";
-import { DESIGN_VARIANTS, cn, useDesignVariant } from "../components/ui";
+import { AlertCircle, KeyRound, Loader2, Lock, LogIn, Mail, ShieldCheck } from "lucide-react";
+import { cn, useDesignVariant } from "../components/ui";
 import { supabase } from "../supabase";
+import { detectPlatform, logTelemetry } from "../telemetry";
 import { humanError } from "../utils";
 
+const PENDING_LOGIN_ERRORS_KEY = "classcheck_pending_login_errors";
+
 export default function LoginPage() {
-  const { variant, setVariant } = useDesignVariant();
+  const { variant } = useDesignVariant();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -17,34 +19,67 @@ export default function LoginPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) setError(humanError(error));
+    const cleanEmail = email.trim();
+    const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+    if (error) {
+      setError(humanError(error));
+      try {
+        const raw = sessionStorage.getItem(PENDING_LOGIN_ERRORS_KEY);
+        const list = raw ? (JSON.parse(raw) as Record<string, unknown>[]) : [];
+        list.push({
+          email: cleanEmail,
+          error: error.message,
+          platform: detectPlatform(),
+          ts: new Date().toISOString(),
+        });
+        sessionStorage.setItem(PENDING_LOGIN_ERRORS_KEY, JSON.stringify(list.slice(-5)));
+      } catch {
+        // ignore storage errors
+      }
+    } else {
+      try {
+        const raw = sessionStorage.getItem(PENDING_LOGIN_ERRORS_KEY);
+        if (raw) {
+          const prevErrors = JSON.parse(raw) as Record<string, unknown>[];
+          for (const item of prevErrors) {
+            await logTelemetry({
+              level: "warn",
+              eventName: "auth.previous_login_error",
+              message: `Предыдущая неудачная попытка входа (${String(item.email ?? "")}): ${String(item.error ?? "")}`,
+              route: "/login",
+              metadata: item,
+            });
+          }
+          sessionStorage.removeItem(PENDING_LOGIN_ERRORS_KEY);
+        }
+      } catch {
+        // ignore telemetry flush failure
+      }
+      void logTelemetry({
+        level: "info",
+        eventName: "auth.login_success",
+        message: `Успешный вход: ${cleanEmail}`,
+        route: "/login",
+        metadata: { email: cleanEmail, platform: detectPlatform() },
+      });
+    }
     setBusy(false);
   }
 
   const badgeGradient =
-    variant === "academic"
-      ? "from-[#0f2547] to-[#1e3a8a]"
-      : variant === "minimal"
-        ? "from-indigo-500 to-violet-600"
-        : "from-emerald-500 to-teal-600";
+    variant === "minimal"
+      ? "from-indigo-500 to-violet-600"
+      : "from-[#0f2547] via-[#1e3a8a] to-[#2563eb]";
 
   const glowColor =
-    variant === "academic"
-      ? "from-blue-900/20 via-amber-400/15 to-slate-400/15"
-      : variant === "minimal"
-        ? "from-indigo-400/25 via-violet-300/20 to-sky-400/20"
-        : "from-emerald-400/25 via-teal-300/20 to-sky-400/20";
+    variant === "minimal"
+      ? "from-indigo-400/25 via-violet-300/20 to-sky-400/20"
+      : "from-blue-600/25 via-sky-400/20 to-indigo-500/15";
 
-  const topLine =
-    variant === "academic"
-      ? "via-amber-500"
-      : variant === "minimal"
-        ? "via-indigo-500"
-        : "via-emerald-500";
+  const topLine = variant === "minimal" ? "via-indigo-500" : "via-blue-600";
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-slate-50 p-6 dark:bg-slate-950">
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-slate-50 p-4 sm:p-6 dark:bg-slate-950">
       <div className="bg-grid-pattern pointer-events-none absolute inset-0 opacity-70" />
       <div
         className={cn(
@@ -59,13 +94,13 @@ export default function LoginPage() {
         transition={{ duration: 0.32, ease: "easeOut" }}
         onSubmit={submit}
         className={cn(
-          "relative z-10 w-full max-w-[430px] border border-slate-200/80 bg-white/90 p-7 shadow-xl backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90",
-          variant === "academic" ? "rounded-lg" : variant === "minimal" ? "rounded-3xl" : "rounded-2xl",
+          "relative z-10 w-full max-w-[430px] border border-blue-200/80 bg-white/95 p-6 shadow-xl backdrop-blur-md sm:p-7 dark:border-slate-800 dark:bg-slate-900/95",
+          variant === "minimal" ? "rounded-3xl" : "rounded-lg",
         )}
       >
         <span
           className={cn(
-            "pointer-events-none absolute inset-x-8 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent to-transparent",
+            "pointer-events-none absolute inset-x-8 top-0 h-[3px] rounded-full bg-gradient-to-r from-transparent to-transparent",
             topLine,
           )}
         />
@@ -74,7 +109,7 @@ export default function LoginPage() {
           <span
             className={cn(
               "mb-3 inline-flex h-12 w-12 items-center justify-center bg-gradient-to-br text-white shadow-sm",
-              variant === "academic" ? "rounded-lg" : "rounded-2xl",
+              variant === "minimal" ? "rounded-2xl" : "rounded-lg",
               badgeGradient,
             )}
           >
@@ -87,12 +122,18 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-4">
-          <label>
+          <label htmlFor="login-email">
             Email
             <div className="relative">
               <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
+                id="login-email"
+                name="email"
                 type="email"
+                autoComplete="username"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -103,12 +144,15 @@ export default function LoginPage() {
             </div>
           </label>
 
-          <label>
+          <label htmlFor="login-password">
             Пароль
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
+                id="login-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -144,35 +188,9 @@ export default function LoginPage() {
           </button>
         </div>
 
-        <div className="mt-5 border-t border-slate-200/80 pt-4 dark:border-slate-800">
-          <div className="mb-2 flex items-center justify-between gap-1 text-[11px] font-medium text-slate-400">
-            <span>Вариант оформления:</span>
-            <div className="flex gap-1">
-              {DESIGN_VARIANTS.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setVariant(v.id)}
-                  className={cn(
-                    "sm h-6 px-2 text-[11px]",
-                    variant === v.id
-                      ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900"
-                      : "text-slate-500",
-                  )}
-                >
-                  {v.num}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Link
-            to="/demo"
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 no-underline transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <Presentation className="h-4 w-4 text-amber-500" />
-            <span>Открыть презентацию 3 вариантов дизайна для заказчика</span>
-          </Link>
+        <div className="mt-5 flex items-center justify-center gap-2 border-t border-slate-200/80 pt-4 text-center text-[11.5px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <KeyRound className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+          <span>Автозаполнение Face ID / Touch ID (iPhone) и менеджера паролей (Android)</span>
         </div>
       </motion.form>
     </div>

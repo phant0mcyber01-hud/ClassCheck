@@ -57,7 +57,7 @@ export function HistoryModal({
       >
         <div className="modal-header">
           <h2>
-            <History className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <History className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             История изменения отметки
           </h2>
           <button type="button" className="sm" onClick={onClose} aria-label="Закрыть">
@@ -201,7 +201,7 @@ export function LogEditModal({
 
   const headerIcon =
     mode.kind === "create" ? (
-      <PlusCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+      <PlusCircle className="h-5 w-5 text-blue-600 dark:text-blue-400" />
     ) : mode.kind === "update" ? (
       <Edit3 className="h-5 w-5 text-amber-600 dark:text-amber-400" />
     ) : (

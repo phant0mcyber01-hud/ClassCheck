@@ -24,7 +24,7 @@ class ClassCheckApp extends StatelessWidget {
       title: 'Школьный Табель',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2E7D6B)),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1E3A8A)),
         useMaterial3: true,
       ),
       home: AppConfig.isConfigured ? const AuthGate() : const _NotConfigured(),

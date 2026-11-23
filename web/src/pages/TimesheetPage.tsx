@@ -150,7 +150,7 @@ export default function TimesheetPage() {
       const hRow = ws.addRow(header);
       hRow.font = { bold: true };
       hRow.eachCell((c) => {
-        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE7F3F0" } };
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
         c.border = { bottom: { style: "thin", color: { argb: "FFCBD5E1" } } };
       });
 
@@ -291,7 +291,7 @@ export default function TimesheetPage() {
             className={cn(
               "sm flex-1 border-0 px-3 py-1.5 sm:flex-none",
               viewMode === "matrix"
-                ? "bg-white text-emerald-700 shadow-sm dark:bg-slate-900 dark:text-emerald-300"
+                ? "bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-300"
                 : "bg-transparent text-slate-600 hover:bg-transparent dark:text-slate-300",
             )}
           >
@@ -304,7 +304,7 @@ export default function TimesheetPage() {
             className={cn(
               "sm flex-1 border-0 px-3 py-1.5 sm:flex-none",
               viewMode === "list"
-                ? "bg-white text-emerald-700 shadow-sm dark:bg-slate-900 dark:text-emerald-300"
+                ? "bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-300"
                 : "bg-transparent text-slate-600 hover:bg-transparent dark:text-slate-300",
             )}
           >
@@ -389,7 +389,7 @@ export default function TimesheetPage() {
                       })}
                       <td className="tabular-nums font-medium">{workedDays}</td>
                       <td className="tabular-nums">
-                        <strong className="text-emerald-700 dark:text-emerald-300">{formatMinutes(totalMin)}</strong>
+                        <strong className="text-blue-700 dark:text-blue-300">{formatMinutes(totalMin)}</strong>
                       </td>
                     </tr>
                   );
@@ -419,7 +419,7 @@ export default function TimesheetPage() {
                       </div>
                     </div>
                   </div>
-                  <strong className="tabular-nums text-emerald-700 dark:text-emerald-300">
+                  <strong className="tabular-nums text-blue-700 dark:text-blue-300">
                     {formatMinutes(r.worked_minutes)} ч
                   </strong>
                 </div>
@@ -531,7 +531,7 @@ export default function TimesheetPage() {
           >
             <div className="modal-header">
               <h2>
-                <Calendar className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                <Calendar className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                 {cellModal.user.full_name} — {cellModal.day.split("-").reverse().join(".")}
               </h2>
               <button type="button" className="sm" onClick={() => setCellModal(null)} aria-label="Закрыть">

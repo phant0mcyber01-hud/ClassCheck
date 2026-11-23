@@ -31,6 +31,35 @@ class AttendanceService {
   final _client = Supabase.instance.client;
   final _auth = LocalAuthentication();
 
+  // -------------------------------------------------------------- телеметрия
+
+  Future<void> logTelemetry(
+    String level,
+    String event,
+    String message, [
+    Map<String, dynamic>? meta,
+  ]) async {
+    try {
+      if (_client.auth.currentSession == null) return;
+      final platform = Platform.isIOS
+          ? 'iPhone (iOS)'
+          : Platform.isAndroid
+              ? 'Android (Flutter)'
+              : Platform.operatingSystem;
+      await _client.rpc('log_telemetry', params: {
+        'p_level': level,
+        'p_event_name': event,
+        'p_message': message,
+        'p_platform': platform,
+        'p_device_info': '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+        'p_route': 'mobile',
+        'p_metadata': meta ?? <String, dynamic>{},
+      });
+    } catch (_) {
+      // Телеметрия не должна блокировать работу приложения
+    }
+  }
+
   // ---------------------------------------------------------------- профиль
 
   Future<School> loadSchool() async {
@@ -38,13 +67,17 @@ class AttendanceService {
     try {
       final user = await _client.from('users').select('school_id, is_active').eq('id', uid).single();
       if (user['is_active'] != true || user['school_id'] == null) {
+        await logTelemetry('warn', 'mobile.access_denied', 'Учётная запись не привязана к школе или деактивирована');
         throw AppException('Учётная запись не привязана к школе или деактивирована');
       }
       final school = await _client.from('schools').select().eq('id', user['school_id']).single();
-      return School.fromJson(school);
+      final parsed = School.fromJson(school);
+      await logTelemetry('info', 'mobile.app_open', 'Открытие мобильного приложения', {'school': parsed.name});
+      return parsed;
     } on SocketException {
       throw AppException('Отсутствует подключение к сети');
     } on PostgrestException catch (e) {
+      await logTelemetry('error', 'mobile.load_school_error', e.message);
       throw AppException('Ошибка загрузки данных: ${e.message}');
     }
   }
@@ -99,10 +132,14 @@ class AttendanceService {
       if (fixes.length < 3) await Future<void>.delayed(const Duration(milliseconds: 800));
     }
     if (fixes.isEmpty) {
+      await logTelemetry('warn', 'mobile.gps_empty', 'Не удалось определить местоположение (таймаут GPS)');
       throw AppException('Не удалось определить местоположение. Выйдите ближе к окну и повторите');
     }
 
     final mocked = fixes.any((p) => p.isMocked);
+    if (mocked) {
+      await logTelemetry('warn', 'mobile.gps_mocked', 'Обнаружена подмена GPS (isMocked = true)');
+    }
     fixes.sort((a, b) => a.accuracy.compareTo(b.accuracy));
     final best = fixes.first;
     return LocationFix(best.latitude, best.longitude, best.accuracy, mocked);
@@ -113,23 +150,34 @@ class AttendanceService {
 
   // -------------------------------------------------------------- биометрия
 
-  /// Только биометрия, без PIN/пароля экрана блокировки (п. 3.2.2 ТЗ).
+  /// Биометрия (отпечаток, распознавание лица, Face ID) или пароль устройства.
   Future<void> authenticateBiometric(String reason) async {
     final supported = await _auth.isDeviceSupported();
-    final available = await _auth.getAvailableBiometrics();
-    if (!supported || available.isEmpty) {
-      throw AppException('На устройстве не настроена биометрия (отпечаток / Face ID). Настройте её в системных настройках');
+    final canBio = await _auth.canCheckBiometrics;
+    if (!supported && !canBio) {
+      await logTelemetry('warn', 'mobile.biometric_unavailable', 'Не настроена защита экрана на устройстве');
+      throw AppException(
+          'На устройстве не настроена защита экрана (отпечаток, лицо или пароль). Настройте её в системных настройках');
     }
+    final available = await _auth.getAvailableBiometrics();
     final ok = await _auth.authenticate(
       localizedReason: reason,
-      options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true, useErrorDialogs: true),
+      options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true, useErrorDialogs: true),
     );
-    if (!ok) throw AppException('Биометрическая проверка не пройдена');
+    if (!ok) {
+      await logTelemetry('warn', 'mobile.biometric_cancelled', 'Проверка личности не пройдена', {
+        'available': available.map((b) => b.name).toList(),
+      });
+      throw AppException('Проверка личности не пройдена');
+    }
+    await logTelemetry('action', 'mobile.biometric_ok', 'Личность подтверждена', {
+      'available': available.map((b) => b.name).toList(),
+    });
   }
 
   // ---------------------------------------------------------------- отметка
 
-  /// Отправка на сервер — только после успешной биометрии (п. 3.2.3 ТЗ).
+  /// Отправка на сервер — только после успешной проверки личности.
   /// Время фиксируется на сервере.
   Future<void> submit({required String eventType, required LocationFix fix}) async {
     try {
@@ -139,13 +187,19 @@ class AttendanceService {
         'p_lng': fix.lng,
         'p_is_mocked': fix.isMocked,
       });
+      await logTelemetry('action', 'mobile.attendance_$eventType', 'Отметка отправлена на сервер', {
+        'accuracy': fix.accuracy,
+        'is_mocked': fix.isMocked,
+      });
     } on SocketException {
       throw AppException('Отметка невозможна: отсутствует подключение к сети');
     } on PostgrestException catch (e) {
+      await logTelemetry('error', 'mobile.submit_rpc_error', e.message, {'event_type': eventType});
       throw AppException(_serverMessage(e.message));
     } on AppException {
       rethrow;
-    } catch (_) {
+    } catch (e) {
+      await logTelemetry('error', 'mobile.submit_network_error', e.toString(), {'event_type': eventType});
       // Прочие сетевые сбои (ClientException и т.п.)
       throw AppException('Отметка невозможна: отсутствует подключение к сети');
     }

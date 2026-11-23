@@ -268,7 +268,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
           const SizedBox(height: 24),
           Text(
-            'Время отметки фиксируется сервером. Для отметки требуется отпечаток пальца или Face ID.',
+            'Время отметки фиксируется сервером. Для подтверждения используется отпечаток пальца, распознавание лица (Face ID) или пароль устройства.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),

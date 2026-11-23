@@ -6,12 +6,19 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const migrationPath = path.resolve(__dirname, "../migrations/20261117000001_init_schema.sql");
-const migration = fs.readFileSync(migrationPath, "utf8");
+const migration1 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261117000001_init_schema.sql"),
+  "utf8",
+);
+const migration2 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261122000002_dev_telemetry_and_role.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
 const TEACHER_OTHER = "44444444-4444-4444-4444-444444444444";
+const DEV_1 = "66666666-6666-6666-6666-666666666666";
 const SCHOOL_1 = "33333333-3333-3333-3333-333333333333";
 const SCHOOL_2 = "55555555-5555-5555-5555-555555555555";
 
@@ -30,17 +37,19 @@ async function createDb() {
     create publication supabase_realtime;
   `);
 
-  await db.exec(migration.replace("create extension if not exists pgcrypto;", ""));
+  await db.exec(migration1.replace("create extension if not exists pgcrypto;", ""));
+  await db.exec(migration2);
 
   await db.exec(`
-    insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}');
+    insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}');
     insert into schools (id, name, latitude, longitude, radius_meters, work_start_time, timezone) values
       ('${SCHOOL_1}', 'Школа №1', 55.751244, 37.618423, 80, '08:30', 'Europe/Moscow'),
       ('${SCHOOL_2}', 'Школа №2', 59.939095, 30.315868, 80, '08:30', 'Europe/Moscow');
-    insert into users (id, school_id, full_name, role) values
-      ('${ADMIN_1}', '${SCHOOL_1}', 'Завуч Первый', 'admin'),
-      ('${TEACHER_1}', '${SCHOOL_1}', 'Учитель Первый', 'teacher'),
-      ('${TEACHER_OTHER}', '${SCHOOL_2}', 'Учитель Другой Школы', 'teacher');
+    insert into users (id, school_id, full_name, email, role) values
+      ('${ADMIN_1}', '${SCHOOL_1}', 'Завуч Первый', 'admin@school.ru', 'admin'),
+      ('${TEACHER_1}', '${SCHOOL_1}', 'Учитель Первый', 'teacher@school.ru', 'teacher'),
+      ('${TEACHER_OTHER}', '${SCHOOL_2}', 'Учитель Другой Школы', 'other@school.ru', 'teacher'),
+      ('${DEV_1}', '${SCHOOL_1}', 'Разработчик', 'dev@school.ru', 'developer');
     grant usage on schema public to authenticated;
   `);
 
@@ -90,7 +99,7 @@ test("геозона, anti-spoofing и чередование приход/ух�
   assert.ok(today.rows[0].first_in);
 });
 
-test("RLS: разграничение прав учителя, завуча и разных школ", async () => {
+test("RLS: разграничение прав учителя, завуча, разработчика и разных школ", async () => {
   const { as } = await createDb();
 
   // Прямая запись запрещена
@@ -106,12 +115,17 @@ test("RLS: разграничение прав учителя, завуча и �
     /FORBIDDEN/,
   );
 
-  // Учитель видит только себя; завуч — только свою школу (2 из 3 пользователей)
+  // Учитель видит только себя; завуч — всех 3 сотрудников своей школы
   const teacherUsers = await as(TEACHER_1, "select count(*)::int as c from users");
   assert.equal(teacherUsers.rows[0].c, 1);
 
   const adminUsers = await as(ADMIN_1, "select count(*)::int as c from users");
-  assert.equal(adminUsers.rows[0].c, 2);
+  assert.equal(adminUsers.rows[0].c, 3);
+
+  // Разработчик имеет права завуча + is_developer()
+  const devFlags = await as(DEV_1, "select is_admin() as adm, is_developer() as dev");
+  assert.equal(devFlags.rows[0].adm, true);
+  assert.equal(devFlags.rows[0].dev, true);
 
   // Завуч не может править отметки чужой школы
   await assert.rejects(
@@ -119,11 +133,54 @@ test("RLS: разграничение прав учителя, завуча и �
     /FORBIDDEN/,
   );
 
-  // Завуч не может деактивировать себя
+  // Завуч и разработчик не могут деактивировать себя
   await assert.rejects(
     as(ADMIN_1, `update users set is_active = false where id = '${ADMIN_1}'`),
     /CANNOT_DEMOTE_SELF/,
   );
+  await assert.rejects(
+    as(DEV_1, `update users set is_active = false where id = '${DEV_1}'`),
+    /CANNOT_DEMOTE_SELF/,
+  );
+});
+
+test("телеметрия: запись от учителя, чтение и удаление только разработчиком", async () => {
+  const { as } = await createDb();
+
+  const logId = await as(
+    TEACHER_1,
+    `select log_telemetry('error', 'gps.timeout', 'GPS timeout test', 'iPhone (iOS)', 'Safari', '/checkin', '{"acc":45}'::jsonb) as id`,
+  );
+  assert.ok(logId.rows[0].id);
+
+  // Обычный учитель и обычный завуч не видят телеметрию разработчика
+  const teacherRows = await as(TEACHER_1, "select count(*)::int as c from app_telemetry_logs");
+  assert.equal(teacherRows.rows[0].c, 0);
+
+  const adminRows = await as(ADMIN_1, "select count(*)::int as c from app_telemetry_logs");
+  assert.equal(adminRows.rows[0].c, 0);
+
+  // Прямая вставка запрещена
+  await assert.rejects(
+    as(TEACHER_1, `insert into app_telemetry_logs (level, event_name) values ('info', 'hack')`),
+    /permission denied/,
+  );
+
+  // Разработчик видит событие, кто его вызвал, платформу и ошибку
+  const devRows = await as(
+    DEV_1,
+    "select user_name, user_email, user_role, level, event_name, platform, metadata from app_telemetry_logs",
+  );
+  assert.equal(devRows.rows.length, 1);
+  assert.equal(devRows.rows[0].user_name, "Учитель Первый");
+  assert.equal(devRows.rows[0].user_email, "teacher@school.ru");
+  assert.equal(devRows.rows[0].level, "error");
+  assert.equal(devRows.rows[0].platform, "iPhone (iOS)");
+
+  // Разработчик может очистить логи
+  await as(DEV_1, "delete from app_telemetry_logs");
+  const afterDelete = await as(DEV_1, "select count(*)::int as c from app_telemetry_logs");
+  assert.equal(afterDelete.rows[0].c, 0);
 });
 
 test("ручная корректировка, аудит истории, табель и аннулирование", async () => {

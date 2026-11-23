@@ -5,18 +5,21 @@ import {
   CheckCircle2,
   Clock,
   Fingerprint,
+  KeyRound,
   Loader2,
   LogIn,
   LogOut,
   MapPin,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   WifiOff,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "../auth";
 import { PageTransition } from "../components/ui";
 import { supabase } from "../supabase";
+import { detectPlatform, logTelemetry } from "../telemetry";
 import type { EventType } from "../types";
 import { formatTime, humanError } from "../utils";
 
@@ -124,7 +127,7 @@ async function verifyPlatformBiometric(userId: string, email: string | null, ful
   const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
   if (!available) {
     throw new Error(
-      "На этом устройстве не настроена биометрия (Face ID / Touch ID / отпечаток). Для отметки используйте смартфон с включённой биометрией",
+      "На этом устройстве не настроена биометрия (Face ID / Touch ID / отпечаток) или код-пароль экрана. Включите защиту экрана в настройках телефона",
     );
   }
 
@@ -190,11 +193,24 @@ async function verifyPlatformBiometric(userId: string, email: string | null, ful
       await enroll();
       return;
     }
+    if (domErr?.name === "ConstraintError") {
+      throw new Error("Включите Face ID / отпечаток или код-пароль экрана в настройках телефона");
+    }
     if (domErr?.name === "NotAllowedError" || domErr?.name === "AbortError") {
-      throw new Error("Биометрическая проверка отменена или не пройдена");
+      throw new Error("Проверка Face ID / отпечатка или код-пароля отменена");
     }
     throw new Error(domErr?.message || "Не удалось выполнить биометрическую проверку");
   }
+}
+
+function authMethodLabel(platform: ReturnType<typeof detectPlatform>): string {
+  if (platform === "iPhone (iOS)" || platform === "iPad (iOS)") {
+    return "Face ID / Touch ID / Код-пароль";
+  }
+  if (platform === "Android") {
+    return "Отпечаток / Лицо / Пароль";
+  }
+  return "Windows Hello / Touch ID / PIN";
 }
 
 function translateRpcError(msg: string): string {
@@ -215,6 +231,9 @@ export default function CheckInPage() {
   const { profile, school } = useAuth();
   const s = school!;
   const tz = s.timezone;
+  const platform = detectPlatform();
+  const authMethod = authMethodLabel(platform);
+  const credStorageKey = `classcheck_bio_cred_${profile!.id}`;
 
   const [today, setToday] = useState<TodayState | null>(null);
   const [loadingToday, setLoadingToday] = useState(true);
@@ -223,6 +242,11 @@ export default function CheckInPage() {
   const [fix, setFix] = useState<GpsFix | null>(null);
   const [distance, setDistance] = useState<number | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
+
+  const [bioBound, setBioBound] = useState(() =>
+    typeof window !== "undefined" ? Boolean(localStorage.getItem(credStorageKey)) : false,
+  );
+  const [testingBio, setTestingBio] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -258,14 +282,28 @@ export default function CheckInPage() {
       const dist = haversineMeters(measured.lat, measured.lng, s.latitude, s.longitude);
       setFix(measured);
       setDistance(dist);
+      void logTelemetry({
+        level: "info",
+        eventName: "gps.fix",
+        message: `GPS: дистанция ${Math.round(dist)} м (±${Math.round(measured.accuracy)} м)`,
+        route: "/checkin",
+        metadata: { distance_m: Math.round(dist), accuracy_m: Math.round(measured.accuracy), in_zone: dist <= s.radius_meters },
+      });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       setFix(null);
       setDistance(null);
-      setLocationError(err instanceof Error ? err.message : String(err));
+      setLocationError(msg);
+      void logTelemetry({
+        level: "warn",
+        eventName: "gps.error",
+        message: msg,
+        route: "/checkin",
+      });
     } finally {
       setLocating(false);
     }
-  }, [s.latitude, s.longitude]);
+  }, [s.latitude, s.longitude, s.radius_meters]);
 
   useEffect(() => {
     loadToday();
@@ -274,7 +312,37 @@ export default function CheckInPage() {
 
   const inZone = distance !== null && distance <= s.radius_meters;
   const isInside = today?.last_event === "check_in";
-  const canAct = online && inZone && !locating && !submitting && !loadingToday;
+  const canAct = online && inZone && !locating && !submitting && !testingBio && !loadingToday;
+
+  async function handleTestBiometric() {
+    setActionError(null);
+    setActionSuccess(null);
+    setTestingBio(true);
+    try {
+      await verifyPlatformBiometric(profile!.id, profile!.email, profile!.full_name);
+      setBioBound(Boolean(localStorage.getItem(credStorageKey)));
+      setActionSuccess(`${authMethod} подтверждены и привязаны к этому устройству`);
+      void logTelemetry({
+        level: "info",
+        eventName: "bio.test_ok",
+        message: `Привязка/проверка биометрии: ${authMethod}`,
+        route: "/checkin",
+        metadata: { platform, authMethod },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setActionError(msg);
+      void logTelemetry({
+        level: "warn",
+        eventName: "bio.test_error",
+        message: msg,
+        route: "/checkin",
+        metadata: { platform, authMethod },
+      });
+    } finally {
+      setTestingBio(false);
+    }
+  }
 
   async function handleMark(eventType: EventType) {
     setActionError(null);
@@ -296,8 +364,21 @@ export default function CheckInPage() {
         throw new Error(`Вы вне территории школы (дистанция ${Math.round(dist)} м)`);
       }
 
-      // 2. Биометрическая проверка Face ID / Touch ID / отпечатка
-      await verifyPlatformBiometric(profile!.id, profile!.email, profile!.full_name);
+      // 2. Проверка Face ID / Touch ID / отпечатка / код-пароля
+      try {
+        await verifyPlatformBiometric(profile!.id, profile!.email, profile!.full_name);
+        setBioBound(Boolean(localStorage.getItem(credStorageKey)));
+      } catch (bioErr) {
+        const bioMsg = bioErr instanceof Error ? bioErr.message : String(bioErr);
+        void logTelemetry({
+          level: "warn",
+          eventName: "bio.verify_error",
+          message: bioMsg,
+          route: "/checkin",
+          metadata: { platform, eventType },
+        });
+        throw bioErr;
+      }
 
       // 3. Отправка на сервер, время формируется на сервере
       const { error } = await supabase.rpc("register_attendance", {
@@ -309,9 +390,25 @@ export default function CheckInPage() {
       if (error) throw new Error(translateRpcError(error.message));
 
       await loadToday();
-      setActionSuccess(eventType === "check_in" ? "Приход на работу зафиксирован" : "Уход с работы зафиксирован");
+      const okText = eventType === "check_in" ? "Приход на работу зафиксирован" : "Уход с работы зафиксирован";
+      setActionSuccess(okText);
+      void logTelemetry({
+        level: "info",
+        eventName: eventType === "check_in" ? "attendance.checkin_ok" : "attendance.checkout_ok",
+        message: okText,
+        route: "/checkin",
+        metadata: { distance_m: Math.round(dist), accuracy_m: Math.round(freshFix.accuracy), platform },
+      });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
+      const errMsg = err instanceof Error ? err.message : String(err);
+      setActionError(errMsg);
+      void logTelemetry({
+        level: "error",
+        eventName: "attendance.mark_error",
+        message: errMsg,
+        route: "/checkin",
+        metadata: { eventType, platform },
+      });
     } finally {
       setSubmitting(false);
     }
@@ -339,6 +436,34 @@ export default function CheckInPage() {
             <span>Отметка невозможна: отсутствует подключение к сети</span>
           </div>
         )}
+
+        {/* Устройство и биометрия */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/75 p-3.5 dark:border-blue-900/70 dark:bg-blue-950/35">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm">
+              <Smartphone className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900 dark:text-white">
+                {platform} • {authMethod}
+              </div>
+              <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                {bioBound
+                  ? "Ключ устройства сохранён — быстрое подтверждение при отметке"
+                  : "При первой отметке или нажатии кнопки привяжите Face ID / отпечаток"}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sm w-full border-blue-300 bg-white text-blue-700 hover:bg-blue-50 sm:w-auto dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/60"
+            disabled={testingBio || submitting}
+            onClick={handleTestBiometric}
+          >
+            {testingBio ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+            {bioBound ? "Проверить Face ID / Отпечаток" : "Привязать Face ID / Отпечаток"}
+          </button>
+        </div>
 
         {/* Статус геозоны */}
         <motion.div
@@ -400,7 +525,7 @@ export default function CheckInPage() {
         <div className="card">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-              <Clock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <Clock className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               <span>Состояние на сегодня</span>
             </div>
             {today?.last_event && (
@@ -458,14 +583,13 @@ export default function CheckInPage() {
         </div>
 
         <div className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-white/70 p-3.5 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-          <div className="mt-0.5 flex shrink-0 items-center gap-1 text-emerald-600 dark:text-emerald-400">
+          <div className="mt-0.5 flex shrink-0 items-center gap-1 text-blue-600 dark:text-blue-400">
             <Fingerprint className="h-4 w-4" />
             <ShieldCheck className="h-4 w-4" />
           </div>
           <span>
-            Подтверждение выполняется через <strong>Face ID / Touch ID / отпечаток пальца</strong> (WebAuthn) без
-            передачи биометрии на сервер. Время события фиксируется сервером в UTC. На iPhone нажмите «Поделиться» →
-            «На экран Домой», чтобы открывать как приложение.
+            Подтверждение выполняется через <strong>Face ID / Touch ID / отпечаток или код-пароль экрана</strong> (WebAuthn)
+            без передачи биометрии на сервер. На iPhone откройте в Safari → «Поделиться» → «На экран Домой», чтобы открывать как приложение с Face ID и автозаполнением паролей.
           </span>
         </div>
       </div>

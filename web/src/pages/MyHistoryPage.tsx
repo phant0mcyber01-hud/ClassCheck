@@ -102,7 +102,7 @@ export default function MyHistoryPage() {
           label="Отработано за месяц"
           value={`${formatMinutes(totalMinutes)} ч`}
           icon={<Clock className="h-4 w-4" />}
-          tone="emerald"
+          tone="neutral"
         />
         <MagicKpiCard
           label="Рабочих дней"
@@ -156,7 +156,7 @@ export default function MyHistoryPage() {
                   <strong className="tabular-nums text-slate-900 dark:text-white">
                     {day.split("-").reverse().join(".")}
                   </strong>
-                  <strong className="tabular-nums text-emerald-700 dark:text-emerald-300">
+                  <strong className="tabular-nums text-blue-700 dark:text-blue-300">
                     {formatMinutes(mins)} ч
                   </strong>
                 </div>

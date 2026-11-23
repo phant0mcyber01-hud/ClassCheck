@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { Palette, Presentation } from "lucide-react";
 import { twMerge } from "tailwind-merge";
+import type { Role } from "../types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -57,19 +58,19 @@ interface DesignContextValue {
 }
 
 const DesignVariantContext = createContext<DesignContextValue>({
-  variant: "emerald",
+  variant: "academic",
   setVariant: () => {},
 });
 
 export function DesignVariantProvider({ children }: { children: ReactNode }) {
   const [variant, setVariant] = useState<DesignVariant>(() => {
-    const saved = localStorage.getItem("classcheck-design-variant");
-    return saved === "academic" || saved === "minimal" ? saved : "emerald";
+    const saved = localStorage.getItem("classcheck-design-style");
+    return saved === "emerald" || saved === "minimal" || saved === "academic" ? saved : "academic";
   });
 
   useEffect(() => {
     document.documentElement.dataset.design = variant;
-    localStorage.setItem("classcheck-design-variant", variant);
+    localStorage.setItem("classcheck-design-style", variant);
   }, [variant]);
 
   return (
@@ -184,8 +185,8 @@ export function PageTransition({ children, className }: { children: ReactNode; c
 }
 
 const AVATAR_GRADIENTS = [
-  "from-emerald-500 to-teal-600",
-  "from-sky-500 to-indigo-600",
+  "from-blue-600 to-indigo-600",
+  "from-sky-500 to-blue-700",
   "from-amber-500 to-orange-600",
   "from-violet-500 to-purple-600",
   "from-rose-500 to-pink-600",
@@ -211,7 +212,7 @@ export function Avatar({
   size = "md",
 }: {
   name: string;
-  role?: "admin" | "teacher";
+  role?: Role;
   size?: "sm" | "md" | "lg";
 }) {
   const { variant } = useDesignVariant();
@@ -222,12 +223,13 @@ export function Avatar({
   };
   const adminGradient =
     variant === "academic"
-      ? "from-[#0f2547] to-[#1e3a8a] ring-amber-400/70"
+      ? "from-[#1e3a8a] to-[#2563eb] ring-blue-300/80"
       : variant === "minimal"
         ? "from-indigo-500 to-violet-600"
-        : "from-emerald-500 to-teal-700";
+        : "from-blue-600 to-sky-600";
 
-  const gradient = role === "admin" ? adminGradient : AVATAR_GRADIENTS[hashName(name)];
+  const gradient =
+    role === "admin" || role === "developer" ? adminGradient : AVATAR_GRADIENTS[hashName(name)];
   return (
     <span
       className={cn(
@@ -262,25 +264,27 @@ export function MagicKpiCard({
 
   const neutralAccent =
     variant === "academic"
-      ? "from-blue-900 via-amber-500 to-transparent"
+      ? "from-blue-900 via-blue-600 to-sky-400"
       : variant === "minimal"
         ? "from-indigo-500 via-violet-400 to-transparent"
-        : "from-emerald-500/60 via-teal-400/40 to-transparent";
+        : "from-blue-600/70 via-sky-500/50 to-transparent";
 
   const tones = {
     neutral: {
       top: neutralAccent,
-      left: variant === "academic" ? "border-l-4 border-l-blue-900 dark:border-l-amber-400" : "",
+      left: variant === "academic" ? "border-l-4 border-l-blue-700 dark:border-l-blue-500" : "",
       icon:
-        variant === "minimal"
-          ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300"
-          : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+        variant === "academic"
+          ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+          : variant === "minimal"
+            ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300"
+            : "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
       ring:
         variant === "academic"
-          ? "ring-blue-900/30 border-blue-900"
+          ? "ring-blue-600/35 border-blue-600"
           : variant === "minimal"
             ? "ring-indigo-500/35 border-indigo-500"
-            : "ring-emerald-500/40 border-emerald-500",
+            : "ring-blue-500/40 border-blue-500",
     },
     emerald: {
       top: "from-emerald-500 via-teal-400 to-transparent",

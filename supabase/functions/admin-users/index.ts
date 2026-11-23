@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
   });
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-  // Проверяем, что вызывающий — активный завуч
+  // Проверяем, что вызывающий — активный завуч или разработчик
   const { data: authData, error: authError } = await userClient.auth.getUser();
   if (authError || !authData.user) return json({ error: "UNAUTHORIZED" }, 401);
 
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     .select("id, school_id, role, is_active")
     .eq("id", authData.user.id)
     .single();
-  if (!caller || caller.role !== "admin" || !caller.is_active) {
+  if (!caller || (caller.role !== "admin" && caller.role !== "developer") || !caller.is_active) {
     return json({ error: "FORBIDDEN" }, 403);
   }
 
@@ -64,7 +64,12 @@ Deno.serve(async (req) => {
       const email = String(body.email ?? "").trim().toLowerCase();
       const password = String(body.password ?? "");
       const fullName = String(body.full_name ?? "").trim();
-      const role = body.role === "admin" ? "admin" : "teacher";
+      const role =
+        body.role === "developer" && caller.role === "developer"
+          ? "developer"
+          : body.role === "admin"
+            ? "admin"
+            : "teacher";
       if (!email || password.length < 8 || !fullName) {
         return json({ error: "VALIDATION", message: "Укажите email, ФИО и пароль не короче 8 символов" }, 400);
       }

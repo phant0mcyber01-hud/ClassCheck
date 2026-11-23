@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Plus,
   Radio,
   RefreshCw,
   Search,
@@ -13,9 +14,10 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "../auth";
+import { LogEditModal, type EditModalMode } from "../components/LogAuditModal";
 import { Avatar, MagicKpiCard, PageTransition, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
-import type { PresenceRow, PresenceStatus } from "../types";
+import type { PresenceRow, PresenceStatus, Profile } from "../types";
 import { formatTime, humanError, todayInTz } from "../utils";
 
 const STATUS_META: Record<
@@ -36,18 +38,24 @@ export default function PresencePage() {
 
   const [date, setDate] = useState(today);
   const [rows, setRows] = useState<PresenceRow[]>([]);
+  const [staff, setStaff] = useState<Profile[]>([]);
   const [filter, setFilter] = useState<PresenceStatus | "all">("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modal, setModal] = useState<EditModalMode | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc("get_presence", { p_date: date });
+    const [{ data, error }, { data: staffData }] = await Promise.all([
+      supabase.rpc("get_presence", { p_date: date }),
+      supabase.from("users").select("*").eq("is_active", true).order("full_name"),
+    ]);
     if (error) setError(humanError(error));
     else {
       setError(null);
       setRows((data ?? []) as PresenceRow[]);
     }
+    if (staffData) setStaff(staffData as Profile[]);
     setLoading(false);
   }, [date]);
 
@@ -96,13 +104,23 @@ export default function PresencePage() {
             </span>
           </div>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-          </span>
-          <Radio className="h-3.5 w-3.5" />
-          <span>Обновление в реальном времени</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/25 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500" />
+            </span>
+            <Radio className="h-3.5 w-3.5" />
+            <span>Обновление в реальном времени</span>
+          </div>
+          <button
+            type="button"
+            className="primary sm"
+            onClick={() => setModal({ kind: "create", defaultDate: date })}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Добавить отметку
+          </button>
         </div>
       </div>
 
@@ -175,7 +193,7 @@ export default function PresencePage() {
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-slate-900 dark:text-white">{r.full_name}</div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {r.role === "admin" ? "Завуч" : "Учитель"}
+                        {r.role === "developer" ? "Разработчик" : r.role === "admin" ? "Завуч" : "Учитель"}
                       </div>
                     </div>
                   </div>
@@ -200,13 +218,23 @@ export default function PresencePage() {
                   </div>
                 </div>
 
-                <Link
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 no-underline transition hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
-                  to={`/journal?user=${r.user_id}&date=${date}`}
-                >
-                  Открыть отметки
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    className="primary sm w-full"
+                    onClick={() => setModal({ kind: "create", defaultUserId: r.user_id, defaultDate: date })}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Отметка
+                  </button>
+                  <Link
+                    className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 no-underline transition hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300"
+                    to={`/journal?user=${r.user_id}&date=${date}`}
+                  >
+                    Журнал
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
             );
           })}
@@ -221,7 +249,7 @@ export default function PresencePage() {
                 <th>Статус</th>
                 <th>Первый приход</th>
                 <th>Последний уход</th>
-                <th>Журнал</th>
+                <th>Действия</th>
               </tr>
             </thead>
             <tbody>
@@ -237,7 +265,7 @@ export default function PresencePage() {
                     </td>
                     <td>
                       <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {r.role === "admin" ? "Завуч" : "Учитель"}
+                        {r.role === "developer" ? "Разработчик" : r.role === "admin" ? "Завуч" : "Учитель"}
                       </span>
                     </td>
                     <td>
@@ -249,13 +277,23 @@ export default function PresencePage() {
                     <td className="tabular-nums font-medium">{formatTime(r.first_in, tz)}</td>
                     <td className="tabular-nums font-medium">{formatTime(r.last_out, tz)}</td>
                     <td>
-                      <Link
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-emerald-700 no-underline transition hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
-                        to={`/journal?user=${r.user_id}&date=${date}`}
-                      >
-                        Открыть отметки
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Link>
+                      <div className="actions">
+                        <button
+                          type="button"
+                          className="primary sm"
+                          onClick={() => setModal({ kind: "create", defaultUserId: r.user_id, defaultDate: date })}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Отметка
+                        </button>
+                        <Link
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-blue-700 no-underline transition hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/50"
+                          to={`/journal?user=${r.user_id}&date=${date}`}
+                        >
+                          Журнал
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -263,6 +301,19 @@ export default function PresencePage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {modal && (
+        <LogEditModal
+          mode={modal}
+          staff={staff}
+          tz={tz}
+          onClose={() => setModal(null)}
+          onSaved={() => {
+            setModal(null);
+            load();
+          }}
+        />
       )}
     </PageTransition>
   );

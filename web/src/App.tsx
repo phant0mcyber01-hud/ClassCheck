@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sun,
+  Terminal,
   UserCheck,
   Users,
   X,
@@ -20,12 +21,12 @@ import {
 import { useAuth } from "./auth";
 import {
   Avatar,
-  DesignSwitcherBar,
   DesignVariantProvider,
   cn,
   useDesignVariant,
   useScreenSize,
 } from "./components/ui";
+import { useGlobalTelemetry } from "./telemetry";
 import LoginPage from "./pages/LoginPage";
 import PresencePage from "./pages/PresencePage";
 import TimesheetPage from "./pages/TimesheetPage";
@@ -35,6 +36,7 @@ import SettingsPage from "./pages/SettingsPage";
 import MyHistoryPage from "./pages/MyHistoryPage";
 import CheckInPage from "./pages/CheckInPage";
 import DesignShowcasePage from "./pages/DesignShowcasePage";
+import DeveloperPage from "./pages/DeveloperPage";
 
 interface NavItem {
   to: string;
@@ -71,6 +73,8 @@ function AppShell() {
     setDrawerOpen(false);
   }, [location.pathname]);
 
+  useGlobalTelemetry(profile?.id);
+
   // Страница презентации 3 вариантов доступна без входа в систему
   if (location.pathname === "/demo") {
     return <DesignShowcasePage />;
@@ -80,7 +84,7 @@ function AppShell() {
     return (
       <div className="center bg-grid-pattern">
         <div className="flex flex-col items-center gap-3 text-slate-500 dark:text-slate-400">
-          <span className="h-9 w-9 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+          <span className="h-9 w-9 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
           <span className="text-sm font-medium">Загрузка системы…</span>
         </div>
       </div>
@@ -109,7 +113,8 @@ function AppShell() {
     );
   }
 
-  const isAdmin = profile.role === "admin";
+  const isDev = profile.role === "developer";
+  const isAdmin = profile.role === "admin" || isDev;
   const isAcademic = variant === "academic";
   const isMinimalTopNav = variant === "minimal" && !isMobileNav;
 
@@ -125,6 +130,9 @@ function AppShell() {
       : []),
     { to: "/checkin", label: "Отметиться (GPS)", shortLabel: "Отметка", icon: <Fingerprint className="h-4 w-4" /> },
     { to: "/me", label: "Моя посещаемость", shortLabel: "История", icon: <UserCheck className="h-4 w-4" /> },
+    ...(isDev
+      ? [{ to: "/dev", label: "Консоль разработчика", shortLabel: "Разраб", icon: <Terminal className="h-4 w-4" /> }]
+      : []),
   ];
 
   const defaultRoute = isAdmin
@@ -133,20 +141,16 @@ function AppShell() {
       ? "/checkin"
       : "/me";
 
+  const checkinNav = navItems.find((n) => n.to === "/checkin")!;
   const bottomTabs = isAdmin
-    ? [
-        navItems[0],
-        navItems[1],
-        navItems[2],
-        navItems[5],
-      ]
+    ? [navItems[0], navItems[1], navItems[2], checkinNav]
     : navItems;
 
   const emblemBadge = isAcademic
-    ? "rounded-md bg-amber-500 text-slate-950"
+    ? "rounded-md bg-gradient-to-br from-blue-600 to-blue-400 text-white ring-1 ring-blue-300/40"
     : variant === "minimal"
       ? "rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white"
-      : "rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white";
+      : "rounded-xl bg-gradient-to-br from-blue-600 to-sky-600 text-white";
 
   const sidebarSchoolCard = (
     <div
@@ -154,7 +158,7 @@ function AppShell() {
         "mb-4 p-3",
         isAcademic
           ? "rounded-md border border-blue-800/80 bg-blue-950/70"
-          : "rounded-xl border border-slate-200/80 bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/60 dark:border-slate-800 dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900",
+          : "rounded-xl border border-slate-200/80 bg-gradient-to-br from-blue-50/90 via-white to-sky-50/60 dark:border-slate-800 dark:from-blue-950/40 dark:via-slate-900 dark:to-slate-900",
       )}
     >
       <div className="flex items-center gap-2.5">
@@ -177,7 +181,7 @@ function AppShell() {
         <span
           className={cn(
             "rounded-full px-2 py-0.5 font-medium",
-            isAcademic ? "bg-blue-900/70 text-amber-300" : "bg-white/80 ring-1 ring-slate-200/80 dark:bg-slate-800/80 dark:ring-slate-700",
+            isAcademic ? "bg-blue-900/90 text-blue-200 ring-1 ring-blue-700/60" : "bg-white/80 ring-1 ring-slate-200/80 dark:bg-slate-800/80 dark:ring-slate-700",
           )}
         >
           {school.timezone}
@@ -196,14 +200,17 @@ function AppShell() {
             {profile.full_name}
           </div>
           <div className={cn("truncate text-[11px]", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}>
-            {isAdmin ? "Завуч / администратор" : "Учитель"}
+            {isDev ? "Разработчик" : isAdmin ? "Завуч / администратор" : "Учитель"}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
           title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
-          className="sm h-8 w-8 shrink-0 p-0"
+          className={cn(
+            "sm h-8 w-8 shrink-0 p-0",
+            isAcademic && "border-blue-800 bg-blue-900/70 text-blue-100 hover:bg-blue-800 hover:text-white",
+          )}
         >
           {theme === "light" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
         </button>
@@ -254,7 +261,10 @@ function AppShell() {
               type="button"
               onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
               title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
-              className="sm h-9 w-9 p-0"
+              className={cn(
+                "sm h-9 w-9 p-0",
+                isAcademic && "border-blue-800 bg-blue-900/70 text-blue-100 hover:bg-blue-800 hover:text-white",
+              )}
             >
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
@@ -262,7 +272,10 @@ function AppShell() {
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Открыть меню"
-              className="sm h-9 w-9 p-0"
+              className={cn(
+                "sm h-9 w-9 p-0",
+                isAcademic && "border-blue-800 bg-blue-900/70 text-blue-100 hover:bg-blue-800 hover:text-white",
+              )}
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -332,7 +345,7 @@ function AppShell() {
         </header>
       )}
 
-      {/* Варианты 1 и 2: Левый сайдбар на десктопе */}
+      {/* Левый сайдбар на десктопе (Academic Navy) */}
       {!isMobileNav && !isMinimalTopNav && (
         <aside className="sidebar flex">
           {sidebarSchoolCard}
@@ -348,10 +361,10 @@ function AppShell() {
                     isAcademic ? "rounded-md" : "rounded-lg",
                     isAcademic
                       ? active
-                        ? "text-slate-950 font-semibold"
-                        : "text-blue-100 hover:bg-blue-900/60 hover:text-white"
+                        ? "text-white font-semibold"
+                        : "text-blue-100/90 hover:bg-blue-900/60 hover:text-white"
                       : active
-                        ? "text-emerald-700 dark:text-emerald-300"
+                        ? "text-blue-700 dark:text-blue-300"
                         : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
                   )}
                 >
@@ -362,8 +375,8 @@ function AppShell() {
                       className={cn(
                         "absolute inset-0",
                         isAcademic
-                          ? "rounded-md bg-amber-400 shadow-sm"
-                          : "rounded-lg bg-emerald-500/12 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15",
+                          ? "rounded-md bg-blue-600 shadow-sm ring-1 ring-blue-400/40"
+                          : "rounded-lg bg-blue-500/12 ring-1 ring-blue-500/25 dark:bg-blue-500/15",
                       )}
                     />
                   )}
@@ -408,7 +421,10 @@ function AppShell() {
                 </span>
                 <button
                   type="button"
-                  className="sm h-8 w-8 p-0"
+                  className={cn(
+                    "sm h-8 w-8 p-0",
+                    isAcademic && "border-blue-800 bg-blue-900/70 text-blue-100 hover:bg-blue-800 hover:text-white",
+                  )}
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Закрыть меню"
                 >
@@ -428,10 +444,10 @@ function AppShell() {
                         "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium no-underline transition-colors",
                         isAcademic
                           ? active
-                            ? "bg-amber-400 text-slate-950 font-semibold"
+                            ? "bg-blue-600 text-white font-semibold shadow-sm ring-1 ring-blue-400/40"
                             : "text-blue-100 hover:bg-blue-900/60"
                           : active
-                            ? "bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300"
+                            ? "bg-blue-500/15 text-blue-700 ring-1 ring-blue-500/20 dark:text-blue-300"
                             : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
                       )}
                     >
@@ -448,7 +464,6 @@ function AppShell() {
       </AnimatePresence>
 
       <main className={cn("content", isMinimalTopNav && "mx-auto w-full max-w-7xl")}>
-        <DesignSwitcherBar />
         <Routes>
           {isAdmin && (
             <>
@@ -459,6 +474,7 @@ function AppShell() {
               <Route path="/settings" element={<SettingsPage />} />
             </>
           )}
+          {isDev && <Route path="/dev" element={<DeveloperPage />} />}
           <Route path="/checkin" element={<CheckInPage />} />
           <Route path="/me" element={<MyHistoryPage />} />
           <Route path="*" element={<Navigate to={defaultRoute} replace />} />
@@ -478,17 +494,17 @@ function AppShell() {
                   "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10.5px] font-medium no-underline transition-colors",
                   active
                     ? isAcademic
-                      ? "text-blue-900 dark:text-amber-400"
+                      ? "font-semibold text-blue-700 dark:text-blue-400"
                       : variant === "minimal"
                         ? "text-indigo-600 dark:text-indigo-400"
-                        : "text-emerald-600 dark:text-emerald-400"
+                        : "text-blue-600 dark:text-blue-400"
                     : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
                 )}
               >
                 <span
                   className={cn(
                     "flex h-7 w-10 items-center justify-center rounded-full transition-colors",
-                    active && (isAcademic ? "bg-amber-400/25" : variant === "minimal" ? "bg-indigo-500/15" : "bg-emerald-500/15"),
+                    active && (isAcademic ? "bg-blue-600/15" : variant === "minimal" ? "bg-indigo-500/15" : "bg-blue-500/15"),
                   )}
                 >
                   {item.icon}
