@@ -114,6 +114,9 @@ export default function DeveloperPage() {
   }, [logs, levelFilter, platformFilter, search]);
 
   async function clearLogs() {
+    if (!window.confirm("Очистить все логи телеметрии вашей школы? Это действие нельзя отменить.")) {
+      return;
+    }
     setClearing(true);
     const { error } = await supabase
       .from("app_telemetry_logs")
@@ -238,19 +241,25 @@ export default function DeveloperPage() {
             {maskPii ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             {maskPii ? "Защита ПДн: вкл" : "Защита ПДн: выкл"}
           </button>
-          <button type="button" className="sm" onClick={() => sendTestEvent("action")}>
+          <button type="button" className="sm" data-no-telemetry onClick={() => sendTestEvent("action")}>
             <Activity className="h-3.5 w-3.5" />
             Тест действия
           </button>
-          <button type="button" className="sm danger-outline" onClick={() => sendTestEvent("error")}>
+          <button type="button" className="sm danger-outline" data-no-telemetry onClick={() => sendTestEvent("error")}>
             <Bug className="h-3.5 w-3.5" />
             Тест бага
           </button>
-          <button type="button" className="sm" onClick={load}>
+          <button type="button" className="sm" data-no-telemetry onClick={load}>
             <RefreshCw className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
             Обновить
           </button>
-          <button type="button" className="sm danger-outline" onClick={clearLogs} disabled={clearing || logs.length === 0}>
+          <button
+            type="button"
+            className="sm danger-outline"
+            data-no-telemetry
+            onClick={clearLogs}
+            disabled={clearing || logs.length === 0}
+          >
             <Trash2 className="h-3.5 w-3.5" />
             Очистить
           </button>

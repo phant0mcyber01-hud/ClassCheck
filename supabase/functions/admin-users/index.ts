@@ -7,10 +7,13 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN") || "*";
+
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": allowedOrigin,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  ...(allowedOrigin !== "*" ? { Vary: "Origin" } : {}),
 };
 
 function json(body: unknown, status = 200) {
@@ -118,8 +121,11 @@ Deno.serve(async (req) => {
 
       const { error } = await admin.from("users").update({ is_active: isActive }).eq("id", userId);
       if (error) return json({ error: "UPDATE_FAILED", message: error.message }, 400);
-      // Деактивированный сотрудник не может войти в систему
-      await admin.auth.admin.updateUserById(userId, { ban_duration: isActive ? "none" : "876000h" });
+      // Деактивированный сотрудник не может войти в систему и обновлять токен
+      const { error: banError } = await admin.auth.admin.updateUserById(userId, {
+        ban_duration: isActive ? "none" : "876000h",
+      });
+      if (banError) return json({ error: "BAN_UPDATE_FAILED", message: banError.message }, 400);
       return json({ ok: true });
     }
 

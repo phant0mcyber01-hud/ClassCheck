@@ -70,7 +70,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.username],
+                      autofillHints: const [AutofillHints.username, AutofillHints.email],
                       decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
                     ),
                     const SizedBox(height: 16),

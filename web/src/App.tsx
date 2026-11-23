@@ -129,11 +129,6 @@ function AppShell() {
 
   useGlobalTelemetry(profile?.id);
 
-  // Страница презентации 3 вариантов доступна без входа в систему
-  if (location.pathname === "/demo") {
-    return <DesignShowcasePage />;
-  }
-
   if (loading) {
     return (
       <div className="center bg-grid-pattern">
@@ -528,7 +523,12 @@ function AppShell() {
               <Route path="/settings" element={<SettingsPage />} />
             </>
           )}
-          {isDev && <Route path="/dev" element={<DeveloperPage />} />}
+          {isDev && (
+            <>
+              <Route path="/dev" element={<DeveloperPage />} />
+              <Route path="/demo" element={<DesignShowcasePage />} />
+            </>
+          )}
           <Route path="/checkin" element={<CheckInPage />} />
           <Route path="/me" element={<MyHistoryPage />} />
           <Route path="*" element={<Navigate to={defaultRoute} replace />} />

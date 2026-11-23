@@ -18,6 +18,10 @@ const migration3 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261122000003_security_pii_hardening.sql"),
   "utf8",
 );
+const migration4 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261123000001_review_security_fixes.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
@@ -45,6 +49,7 @@ async function createDb() {
   await db.exec(migration1.replace("create extension if not exists pgcrypto;", ""));
   await db.exec(migration2);
   await db.exec(migration3);
+  await db.exec(migration4);
 
   await db.exec(`
     insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
@@ -325,4 +330,60 @@ test("защита от эскалации привилегий, изоляци�
   const mark = await as(TEACHER_1, "select client_lat, client_lng, distance_to_school from register_attendance('check_in', 55.751299, 37.618499)");
   assert.equal(mark.rows[0].client_lat, 55.7513);
   assert.equal(mark.rows[0].client_lng, 37.6185);
+});
+
+test("ревью-фиксы: рекурсивная очистка JSONB, защита protect_self_admin, school_id IS NULL и запрет логов для неактивных", async () => {
+  const { db, as } = await createDb();
+
+  // Прямой вызов триггерной функции protect_self_admin запрещён для authenticated и anon
+  const perms = await db.query(
+    `select
+       has_function_privilege('anon', 'public.protect_self_admin()', 'EXECUTE') as anon_exec,
+       has_function_privilege('authenticated', 'public.protect_self_admin()', 'EXECUTE') as auth_exec`,
+  );
+  assert.equal(perms.rows[0].anon_exec, false);
+  assert.equal(perms.rows[0].auth_exec, false);
+
+  // Рекурсивная очистка вложенных объектов, массивов и строковых значений внутри metadata
+  const jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIn0.sig_val";
+  await as(
+    TEACHER_1,
+    `select log_telemetry(
+      'error',
+      'nested.test',
+      'ok',
+      'Android',
+      'Chrome',
+      '/checkin',
+      $1::jsonb
+    )`,
+    [
+      JSON.stringify({
+        nested: { password: "123", token: "abc", lat: 55.75, safe: "keep" },
+        items: [{ secret: "s", note: `Bearer token=xyz and ${jwt}` }],
+      }),
+    ],
+  );
+
+  const logs = await as(DEV_1, "select metadata from app_telemetry_logs where event_name = 'nested.test'");
+  assert.equal(logs.rows.length, 1);
+  assert.deepEqual(logs.rows[0].metadata, {
+    nested: { safe: "keep" },
+    items: [{ note: "Bearer token=[REDACTED] and [JWT_REDACTED]" }],
+  });
+
+  // Запись с school_id IS NULL от чужого пользователя не видна разработчику другой школы
+  await db.exec(`
+    insert into app_telemetry_logs (user_id, school_id, user_name, level, event_name, message)
+    values ('${TEACHER_OTHER}', null, 'Чужой', 'info', 'orphan.event', 'secret')
+  `);
+  const dev1Orphan = await as(DEV_1, "select count(*)::int as c from app_telemetry_logs where event_name = 'orphan.event'");
+  assert.equal(dev1Orphan.rows[0].c, 0);
+
+  // Деактивированный пользователь не может писать телеметрию
+  await as(ADMIN_1, `update users set is_active = false where id = '${TEACHER_1}'`);
+  await assert.rejects(
+    as(TEACHER_1, `select log_telemetry('info', 'after.ban', 'should fail')`),
+    /USER_INACTIVE/,
+  );
 });

@@ -45,18 +45,25 @@ export default function PresencePage() {
   const [error, setError] = useState<string | null>(null);
   const [modal, setModal] = useState<EditModalMode | null>(null);
 
+  useEffect(() => {
+    supabase
+      .from("users")
+      .select("*")
+      .eq("is_active", true)
+      .order("full_name")
+      .then(({ data }) => {
+        if (data) setStaff(data as Profile[]);
+      });
+  }, []);
+
   const load = useCallback(async () => {
     const targetDate = date || today;
-    const [{ data, error }, { data: staffData }] = await Promise.all([
-      supabase.rpc("get_presence", { p_date: targetDate }),
-      supabase.from("users").select("*").eq("is_active", true).order("full_name"),
-    ]);
+    const { data, error } = await supabase.rpc("get_presence", { p_date: targetDate });
     if (error) setError(humanError(error));
     else {
       setError(null);
       setRows((data ?? []) as PresenceRow[]);
     }
-    if (staffData) setStaff(staffData as Profile[]);
     setLoading(false);
   }, [date, today]);
 

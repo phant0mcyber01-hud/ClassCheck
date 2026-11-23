@@ -30,3 +30,6 @@ mobile/lib/env.g.dart
 # Supabase
 supabase/.temp/
 supabase/.branches/
+
+# Local presentation exports
+telegram_presentation/

@@ -197,7 +197,11 @@ async function verifyPlatformBiometric(userId: string, email: string | null, ful
       throw new Error("Включите Face ID / отпечаток или код-пароль экрана в настройках телефона");
     }
     if (domErr?.name === "NotAllowedError" || domErr?.name === "AbortError") {
-      throw new Error("Проверка Face ID / отпечатка или код-пароля отменена");
+      throw new Error(
+        existingId
+          ? "Проверка отменена или ключ Face ID / отпечатка устарел. Если вы меняли настройки устройства, нажмите «Отвязать устройство» и привяжите заново"
+          : "Проверка Face ID / отпечатка или код-пароля отменена",
+      );
     }
     throw new Error(domErr?.message || "Не удалось выполнить биометрическую проверку");
   }
@@ -247,6 +251,10 @@ export default function CheckInPage() {
     typeof window !== "undefined" ? Boolean(localStorage.getItem(credStorageKey)) : false,
   );
   const [testingBio, setTestingBio] = useState(false);
+
+  useEffect(() => {
+    setBioBound(Boolean(localStorage.getItem(credStorageKey)));
+  }, [credStorageKey]);
 
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
