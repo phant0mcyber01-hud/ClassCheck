@@ -3,6 +3,8 @@ import { motion } from "framer-motion";
 import {
   CheckCircle2,
   Edit3,
+  Eye,
+  EyeOff,
   GraduationCap,
   KeyRound,
   Loader2,
@@ -20,13 +22,14 @@ import { useAuth } from "../auth";
 import { Avatar, PageTransition, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
 import type { Profile, Role } from "../types";
-import { humanError } from "../utils";
+import { humanError, maskEmail } from "../utils";
 
 export default function StaffPage() {
   const { profile: me } = useAuth();
   const { isCompact } = useScreenSize();
   const [staff, setStaff] = useState<Profile[]>([]);
   const [search, setSearch] = useState("");
+  const [maskPii, setMaskPii] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -109,6 +112,15 @@ export default function StaffPage() {
             />
           </div>
         </label>
+        <button
+          type="button"
+          className="sm w-full sm:w-auto"
+          data-no-telemetry
+          onClick={() => setMaskPii((v) => !v)}
+        >
+          {maskPii ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          {maskPii ? "Показать email" : "Скрыть email (ПДн)"}
+        </button>
         <div className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300 sm:ml-auto sm:w-auto">
           <Users className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           <span>
@@ -151,7 +163,9 @@ export default function StaffPage() {
                       )}
                     </div>
                     {u.email && (
-                      <div className="truncate text-xs text-slate-500 dark:text-slate-400">{u.email}</div>
+                      <div className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {maskPii ? maskEmail(u.email) : u.email}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -219,7 +233,7 @@ export default function StaffPage() {
                     {u.email ? (
                       <span className="inline-flex items-center gap-1.5">
                         <Mail className="h-3.5 w-3.5 opacity-70" />
-                        {u.email}
+                        {maskPii ? maskEmail(u.email) : u.email}
                       </span>
                     ) : (
                       "—"

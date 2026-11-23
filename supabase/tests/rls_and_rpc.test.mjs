@@ -14,11 +14,16 @@ const migration2 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261122000002_dev_telemetry_and_role.sql"),
   "utf8",
 );
+const migration3 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261122000003_security_pii_hardening.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
 const TEACHER_OTHER = "44444444-4444-4444-4444-444444444444";
 const DEV_1 = "66666666-6666-6666-6666-666666666666";
+const DEV_2 = "77777777-7777-7777-7777-777777777777";
 const SCHOOL_1 = "33333333-3333-3333-3333-333333333333";
 const SCHOOL_2 = "55555555-5555-5555-5555-555555555555";
 
@@ -39,9 +44,10 @@ async function createDb() {
 
   await db.exec(migration1.replace("create extension if not exists pgcrypto;", ""));
   await db.exec(migration2);
+  await db.exec(migration3);
 
   await db.exec(`
-    insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}');
+    insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
     insert into schools (id, name, latitude, longitude, radius_meters, work_start_time, timezone) values
       ('${SCHOOL_1}', 'Школа №1', 55.751244, 37.618423, 80, '08:30', 'Europe/Moscow'),
       ('${SCHOOL_2}', 'Школа №2', 59.939095, 30.315868, 80, '08:30', 'Europe/Moscow');
@@ -49,7 +55,8 @@ async function createDb() {
       ('${ADMIN_1}', '${SCHOOL_1}', 'Завуч Первый', 'admin@school.ru', 'admin'),
       ('${TEACHER_1}', '${SCHOOL_1}', 'Учитель Первый', 'teacher@school.ru', 'teacher'),
       ('${TEACHER_OTHER}', '${SCHOOL_2}', 'Учитель Другой Школы', 'other@school.ru', 'teacher'),
-      ('${DEV_1}', '${SCHOOL_1}', 'Разработчик', 'dev@school.ru', 'developer');
+      ('${DEV_1}', '${SCHOOL_1}', 'Разработчик', 'dev@school.ru', 'developer'),
+      ('${DEV_2}', '${SCHOOL_2}', 'Разработчик 2', 'dev2@school.ru', 'developer');
     grant usage on schema public to authenticated;
   `);
 
@@ -241,4 +248,81 @@ test("ручная корректировка, аудит истории, таб
 
   const presence = await as(ADMIN_1, "select full_name, status from get_presence('2026-11-16')");
   assert.equal(presence.rows.find((r) => r.full_name === "Учитель Первый").status, "finished");
+});
+
+test("защита от эскалации привилегий, изоляция телеметрии по школам, очистка ПДн и округление GPS", async () => {
+  const { as } = await createDb();
+
+  // Прямой вызов внутреннего хелпера admin_assert_access запрещён
+  await assert.rejects(
+    as(ADMIN_1, `select admin_assert_access('${TEACHER_1}')`),
+    /permission denied/,
+  );
+
+  // Завуч не может повысить себя или коллегу до developer и не может деактивировать developer
+  await assert.rejects(
+    as(ADMIN_1, `update users set role = 'developer' where id = '${ADMIN_1}'`),
+    /CANNOT_DEMOTE_SELF|FORBIDDEN_DEVELOPER_ROLE/,
+  );
+  await assert.rejects(
+    as(ADMIN_1, `update users set role = 'developer' where id = '${TEACHER_1}'`),
+    /FORBIDDEN_DEVELOPER_ROLE/,
+  );
+  await assert.rejects(
+    as(ADMIN_1, `update users set is_active = false where id = '${DEV_1}'`),
+    /FORBIDDEN_DEVELOPER_ROLE/,
+  );
+
+  // Очистка секретов, JWT и координат в телеметрии на сервере
+  const secretJwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTYifQ.sig_part_abc";
+  await as(
+    TEACHER_1,
+    `select log_telemetry(
+      'error',
+      'auth.debug',
+      $1,
+      'Android',
+      'Chrome',
+      '/login?token=secret123&next=/checkin',
+      '{"password":"secret","token":"tok","lat":55.751244,"lng":37.618423,"screen":"checkin"}'::jsonb
+    )`,
+    [`Failed with ${secretJwt} and password=MyPassword123!`],
+  );
+
+  const dev1Logs = await as(DEV_1, "select message, route, metadata from app_telemetry_logs");
+  assert.equal(dev1Logs.rows.length, 1);
+  assert.ok(dev1Logs.rows[0].message.includes("[JWT_REDACTED]"));
+  assert.ok(!dev1Logs.rows[0].message.includes(secretJwt));
+  assert.ok(dev1Logs.rows[0].message.includes("password=[REDACTED]"));
+  assert.ok(!dev1Logs.rows[0].message.includes("MyPassword123!"));
+  assert.ok(dev1Logs.rows[0].route.includes("token=[REDACTED]&next=/checkin"));
+  assert.deepEqual(dev1Logs.rows[0].metadata, { screen: "checkin" });
+
+  // Изоляция телеметрии между школами
+  await as(
+    TEACHER_OTHER,
+    `select log_telemetry('info', 'school2.open', 'School 2 event', 'iPhone (iOS)', 'Safari', '/checkin', '{}'::jsonb)`,
+  );
+
+  const dev1SeeAll = await as(DEV_1, "select event_name from app_telemetry_logs");
+  assert.deepEqual(
+    dev1SeeAll.rows.map((r) => r.event_name),
+    ["auth.debug"],
+  );
+
+  const dev2SeeAll = await as(DEV_2, "select event_name from app_telemetry_logs");
+  assert.deepEqual(
+    dev2SeeAll.rows.map((r) => r.event_name),
+    ["school2.open"],
+  );
+
+  // Удаление логов разработчиком Школы №1 не затрагивает Школу №2
+  await as(DEV_1, "delete from app_telemetry_logs");
+  const dev2AfterDev1Delete = await as(DEV_2, "select count(*)::int as c from app_telemetry_logs");
+  assert.equal(dev2AfterDev1Delete.rows[0].c, 1);
+
+  // Округление сохранённых координат до 4 знаков после запятой (~11 м) при сохранении точной проверки геозоны
+  const mark = await as(TEACHER_1, "select client_lat, client_lng, distance_to_school from register_attendance('check_in', 55.751299, 37.618499)");
+  assert.equal(mark.rows[0].client_lat, 55.7513);
+  assert.equal(mark.rows[0].client_lng, 37.6185);
 });

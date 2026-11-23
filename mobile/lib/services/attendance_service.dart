@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -33,6 +34,37 @@ class AttendanceService {
 
   // -------------------------------------------------------------- телеметрия
 
+  static const _sensitiveKeys = {
+    'lat',
+    'lng',
+    'latitude',
+    'longitude',
+    'client_lat',
+    'client_lng',
+    'password',
+    'passwd',
+    'secret',
+    'token',
+    'access_token',
+    'refresh_token',
+    'apikey',
+    'authorization',
+  };
+
+  Map<String, dynamic> _sanitizeMeta(Map<String, dynamic>? meta) {
+    if (meta == null || meta.isEmpty) return <String, dynamic>{};
+    final clean = <String, dynamic>{};
+    meta.forEach((key, value) {
+      if (_sensitiveKeys.contains(key.toLowerCase())) return;
+      if (value is Map<String, dynamic>) {
+        clean[key] = _sanitizeMeta(value);
+      } else {
+        clean[key] = value;
+      }
+    });
+    return clean;
+  }
+
   Future<void> logTelemetry(
     String level,
     String event,
@@ -53,7 +85,7 @@ class AttendanceService {
         'p_platform': platform,
         'p_device_info': '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
         'p_route': 'mobile',
-        'p_metadata': meta ?? <String, dynamic>{},
+        'p_metadata': _sanitizeMeta(meta),
       });
     } catch (_) {
       // Телеметрия не должна блокировать работу приложения
@@ -152,27 +184,40 @@ class AttendanceService {
 
   /// Биометрия (отпечаток, распознавание лица, Face ID) или пароль устройства.
   Future<void> authenticateBiometric(String reason) async {
-    final supported = await _auth.isDeviceSupported();
-    final canBio = await _auth.canCheckBiometrics;
-    if (!supported && !canBio) {
-      await logTelemetry('warn', 'mobile.biometric_unavailable', 'Не настроена защита экрана на устройстве');
-      throw AppException(
-          'На устройстве не настроена защита экрана (отпечаток, лицо или пароль). Настройте её в системных настройках');
-    }
-    final available = await _auth.getAvailableBiometrics();
-    final ok = await _auth.authenticate(
-      localizedReason: reason,
-      options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true, useErrorDialogs: true),
-    );
-    if (!ok) {
-      await logTelemetry('warn', 'mobile.biometric_cancelled', 'Проверка личности не пройдена', {
+    try {
+      final supported = await _auth.isDeviceSupported();
+      final canBio = await _auth.canCheckBiometrics;
+      if (!supported && !canBio) {
+        await logTelemetry('warn', 'mobile.biometric_unavailable', 'Не настроена защита экрана на устройстве');
+        throw AppException(
+            'На устройстве не настроена защита экрана (отпечаток, лицо или пароль). Настройте её в системных настройках');
+      }
+      final available = await _auth.getAvailableBiometrics();
+      final ok = await _auth.authenticate(
+        localizedReason: reason,
+        options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true, useErrorDialogs: true),
+      );
+      if (!ok) {
+        await logTelemetry('warn', 'mobile.biometric_cancelled', 'Проверка личности не пройдена', {
+          'available': available.map((b) => b.name).toList(),
+        });
+        throw AppException('Проверка личности не пройдена');
+      }
+      await logTelemetry('action', 'mobile.biometric_ok', 'Личность подтверждена', {
         'available': available.map((b) => b.name).toList(),
       });
-      throw AppException('Проверка личности не пройдена');
+    } on PlatformException catch (e) {
+      await logTelemetry('warn', 'mobile.biometric_platform_error', e.message ?? e.code, {'code': e.code});
+      final code = e.code.toLowerCase();
+      if (code.contains('lockedout') || code.contains('locked_out')) {
+        throw AppException('Слишком много попыток. Разблокируйте телефон паролем и повторите');
+      }
+      if (code.contains('notavailable') || code.contains('notenrolled') || code.contains('passcodenotset')) {
+        throw AppException(
+            'На устройстве не настроена биометрия или пароль экрана. Включите их в настройках телефона');
+      }
+      throw AppException('Ошибка проверки биометрии: ${e.message ?? e.code}');
     }
-    await logTelemetry('action', 'mobile.biometric_ok', 'Личность подтверждена', {
-      'available': available.map((b) => b.name).toList(),
-    });
   }
 
   // ---------------------------------------------------------------- отметка

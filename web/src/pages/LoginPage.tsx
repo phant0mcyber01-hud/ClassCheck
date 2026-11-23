@@ -4,7 +4,7 @@ import { AlertCircle, KeyRound, Loader2, Lock, LogIn, Mail, ShieldCheck } from "
 import { cn, useDesignVariant } from "../components/ui";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
-import { humanError } from "../utils";
+import { humanError, maskEmail } from "../utils";
 
 const PENDING_LOGIN_ERRORS_KEY = "classcheck_pending_login_errors";
 
@@ -20,6 +20,7 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     const cleanEmail = email.trim();
+    const maskedEmail = maskEmail(cleanEmail);
     const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
     if (error) {
       setError(humanError(error));
@@ -27,7 +28,7 @@ export default function LoginPage() {
         const raw = sessionStorage.getItem(PENDING_LOGIN_ERRORS_KEY);
         const list = raw ? (JSON.parse(raw) as Record<string, unknown>[]) : [];
         list.push({
-          email: cleanEmail,
+          email: maskedEmail,
           error: error.message,
           platform: detectPlatform(),
           ts: new Date().toISOString(),
@@ -58,9 +59,9 @@ export default function LoginPage() {
       void logTelemetry({
         level: "info",
         eventName: "auth.login_success",
-        message: `Успешный вход: ${cleanEmail}`,
+        message: `Успешный вход: ${maskedEmail}`,
         route: "/login",
-        metadata: { email: cleanEmail, platform: detectPlatform() },
+        metadata: { email: maskedEmail, platform: detectPlatform() },
       });
     }
     setBusy(false);

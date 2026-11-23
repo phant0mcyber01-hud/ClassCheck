@@ -54,9 +54,13 @@ Deno.serve(async (req) => {
     return json({ error: "BAD_REQUEST" }, 400);
   }
 
-  const assertSameSchool = async (userId: string) => {
-    const { data } = await admin.from("users").select("school_id").eq("id", userId).single();
-    return data?.school_id === caller.school_id;
+  const getTargetUser = async (userId: string) => {
+    const { data } = await admin
+      .from("users")
+      .select("id, school_id, role")
+      .eq("id", userId)
+      .single();
+    return data;
   };
 
   switch (body.action) {
@@ -70,8 +74,11 @@ Deno.serve(async (req) => {
           : body.role === "admin"
             ? "admin"
             : "teacher";
-      if (!email || password.length < 8 || !fullName) {
-        return json({ error: "VALIDATION", message: "Укажите email, ФИО и пароль не короче 8 символов" }, 400);
+      if (!email || !email.includes("@") || password.length < 8 || !fullName || fullName.length > 120) {
+        return json(
+          { error: "VALIDATION", message: "Укажите корректный email, ФИО (до 120 символов) и пароль не короче 8 символов" },
+          400,
+        );
       }
 
       const { data: created, error } = await admin.auth.admin.createUser({
@@ -100,7 +107,14 @@ Deno.serve(async (req) => {
       const userId = String(body.user_id ?? "");
       const isActive = Boolean(body.is_active);
       if (userId === caller.id) return json({ error: "CANNOT_DEMOTE_SELF" }, 400);
-      if (!(await assertSameSchool(userId))) return json({ error: "FORBIDDEN" }, 403);
+      const target = await getTargetUser(userId);
+      if (!target || target.school_id !== caller.school_id) return json({ error: "FORBIDDEN" }, 403);
+      if (target.role === "developer" && caller.role !== "developer") {
+        return json(
+          { error: "FORBIDDEN", message: "Только разработчик может управлять учётной записью разработчика" },
+          403,
+        );
+      }
 
       const { error } = await admin.from("users").update({ is_active: isActive }).eq("id", userId);
       if (error) return json({ error: "UPDATE_FAILED", message: error.message }, 400);
@@ -113,7 +127,14 @@ Deno.serve(async (req) => {
       const userId = String(body.user_id ?? "");
       const password = String(body.password ?? "");
       if (password.length < 8) return json({ error: "VALIDATION", message: "Пароль не короче 8 символов" }, 400);
-      if (!(await assertSameSchool(userId))) return json({ error: "FORBIDDEN" }, 403);
+      const target = await getTargetUser(userId);
+      if (!target || target.school_id !== caller.school_id) return json({ error: "FORBIDDEN" }, 403);
+      if (target.role === "developer" && caller.role !== "developer") {
+        return json(
+          { error: "FORBIDDEN", message: "Только разработчик может управлять учётной записью разработчика" },
+          403,
+        );
+      }
       const { error } = await admin.auth.admin.updateUserById(userId, { password });
       if (error) return json({ error: "UPDATE_FAILED", message: error.message }, 400);
       return json({ ok: true });

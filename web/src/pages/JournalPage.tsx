@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Ban, Edit3, Fingerprint, History, Loader2, LogIn, LogOut, MapPin, Plus, RefreshCw } from "lucide-react";
+import { Ban, Edit3, Eye, EyeOff, Fingerprint, History, Loader2, LogIn, LogOut, MapPin, Plus, RefreshCw } from "lucide-react";
 import { useAuth } from "../auth";
 import { HistoryModal, LogEditModal, type EditModalMode } from "../components/LogAuditModal";
 import { Avatar, PageTransition, useScreenSize } from "../components/ui";
@@ -20,6 +20,7 @@ export default function JournalPage() {
   const [to, setTo] = useState(initialDate);
   const [userId, setUserId] = useState(params.get("user") ?? "");
   const [showAnnulled, setShowAnnulled] = useState(false);
+  const [showCoords, setShowCoords] = useState(false);
 
   const [staff, setStaff] = useState<Profile[]>([]);
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
@@ -42,12 +43,22 @@ export default function JournalPage() {
   }, []);
 
   const loadLogs = useCallback(async () => {
+    if (!from || !to || from > to) {
+      setLogs([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     // Берём с запасом ±1 день по UTC, затем фильтруем точно по дате в часовом поясе школы
     const fromBound = new Date(`${from}T00:00:00Z`);
     fromBound.setUTCDate(fromBound.getUTCDate() - 1);
     const toBound = new Date(`${to}T23:59:59Z`);
     toBound.setUTCDate(toBound.getUTCDate() + 1);
+    if (Number.isNaN(fromBound.getTime()) || Number.isNaN(toBound.getTime())) {
+      setLogs([]);
+      setLoading(false);
+      return;
+    }
 
     let q = supabase
       .from("attendance_logs")
@@ -103,11 +114,11 @@ export default function JournalPage() {
       <div className="toolbar">
         <label>
           С даты
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <input type="date" value={from} onChange={(e) => { if (e.target.value) setFrom(e.target.value); }} />
         </label>
         <label>
           По дату
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <input type="date" value={to} onChange={(e) => { if (e.target.value) setTo(e.target.value); }} />
         </label>
         <label className="min-w-[200px]">
           Сотрудник
@@ -124,6 +135,15 @@ export default function JournalPage() {
           <input type="checkbox" checked={showAnnulled} onChange={(e) => setShowAnnulled(e.target.checked)} />
           Показать аннулированные
         </label>
+        <button
+          type="button"
+          className="sm w-full sm:w-auto"
+          data-no-telemetry
+          onClick={() => setShowCoords((v) => !v)}
+        >
+          {showCoords ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {showCoords ? "Скрыть координаты" : "Показать координаты"}
+        </button>
         <button type="button" onClick={loadLogs} className="w-full sm:ml-auto sm:w-auto">
           <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
           Обновить
@@ -288,7 +308,10 @@ export default function JournalPage() {
                       {l.distance_to_school != null ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                           <MapPin className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                          {Math.round(l.distance_to_school)} м ({l.client_lat?.toFixed(5)}, {l.client_lng?.toFixed(5)})
+                          {Math.round(l.distance_to_school)} м
+                          {showCoords && l.client_lat != null && l.client_lng != null
+                            ? ` (${l.client_lat.toFixed(4)}, ${l.client_lng.toFixed(4)})`
+                            : " • В геозоне"}
                         </span>
                       ) : (
                         "—"

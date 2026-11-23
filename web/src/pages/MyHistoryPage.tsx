@@ -123,7 +123,14 @@ export default function MyHistoryPage() {
       <div className="toolbar">
         <label>
           Месяц
-          <input type="month" value={month} max={currentMonth} onChange={(e) => setMonth(e.target.value)} />
+          <input
+            type="month"
+            value={month}
+            max={currentMonth}
+            onChange={(e) => {
+              if (e.target.value) setMonth(e.target.value);
+            }}
+          />
         </label>
       </div>
 

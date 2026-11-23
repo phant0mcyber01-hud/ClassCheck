@@ -65,6 +65,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _fatalError = e.message;
         _phase = _Phase.error;
       });
+    } catch (e) {
+      await _svc.logTelemetry('error', 'mobile.init_unexpected', e.toString());
+      if (!mounted) return;
+      setState(() {
+        _fatalError = 'Непредвиденная ошибка запуска приложения';
+        _phase = _Phase.error;
+      });
     }
   }
 
@@ -88,6 +95,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _fix = null;
         _distance = null;
         _locationError = e.message;
+      });
+    } catch (e) {
+      await _svc.logTelemetry('error', 'mobile.location_unexpected', e.toString());
+      if (!mounted) return;
+      setState(() {
+        _fix = null;
+        _distance = null;
+        _locationError = 'Ошибка определения местоположения';
       });
     } finally {
       if (mounted) setState(() => _locating = false);
@@ -116,7 +131,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         throw AppException('Вы вне территории школы (дистанция ${dist.round()} м)');
       }
 
-      // 2) биометрия (только отпечаток / лицо)
+      // 2) биометрия (отпечаток / лицо / пароль)
       await _svc.authenticateBiometric(isIn ? 'Подтвердите приход на работу' : 'Подтвердите уход с работы');
 
       // 3) отправка на сервер, время ставит сервер
@@ -128,6 +143,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _snack(isIn ? 'Приход отмечен' : 'Уход отмечен');
     } on AppException catch (e) {
       _snack(e.message, error: true);
+    } catch (e) {
+      await _svc.logTelemetry('error', 'mobile.mark_unexpected', e.toString(), {'event_type': eventType});
+      _snack('Произошла ошибка при отметке. Попробуйте ещё раз', error: true);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

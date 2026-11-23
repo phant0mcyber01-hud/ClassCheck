@@ -5,12 +5,15 @@ import {
   Bug,
   ChevronDown,
   ChevronUp,
+  Eye,
+  EyeOff,
   Info,
   Loader2,
   MousePointerClick,
   Radio,
   RefreshCw,
   Search,
+  Shield,
   Smartphone,
   Terminal,
   Trash2,
@@ -20,7 +23,7 @@ import { Avatar, MagicKpiCard, PageTransition, useScreenSize } from "../componen
 import { supabase } from "../supabase";
 import { logTelemetry } from "../telemetry";
 import type { Role, TelemetryLevel, TelemetryLog } from "../types";
-import { formatDateTime, humanError } from "../utils";
+import { formatDateTime, humanError, maskEmail, maskFullName } from "../utils";
 import { useAuth } from "../auth";
 
 const LEVEL_META: Record<TelemetryLevel, { label: string; cls: string }> = {
@@ -39,6 +42,7 @@ export default function DeveloperPage() {
   const [levelFilter, setLevelFilter] = useState<TelemetryLevel | "all">("all");
   const [platformFilter, setPlatformFilter] = useState<"all" | "iPhone" | "Android" | "Desktop">("all");
   const [search, setSearch] = useState("");
+  const [maskPii, setMaskPii] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
@@ -224,6 +228,16 @@ export default function DeveloperPage() {
           </div>
         </label>
         <div className="actions w-full sm:ml-auto sm:w-auto">
+          <button
+            type="button"
+            className={maskPii ? "sm border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300" : "sm"}
+            data-no-telemetry
+            onClick={() => setMaskPii((v) => !v)}
+          >
+            <Shield className="h-3.5 w-3.5" />
+            {maskPii ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            {maskPii ? "Защита ПДн: вкл" : "Защита ПДн: выкл"}
+          </button>
           <button type="button" className="sm" onClick={() => sendTestEvent("action")}>
             <Activity className="h-3.5 w-3.5" />
             Тест действия
@@ -260,14 +274,15 @@ export default function DeveloperPage() {
             const meta = LEVEL_META[l.level] ?? LEVEL_META.info;
             const expanded = expandedId === l.id;
             const hasMeta = l.metadata && Object.keys(l.metadata).length > 0;
+            const displayName = maskPii ? maskFullName(l.user_name) : (l.user_name ?? "Пользователь");
             return (
               <div key={l.id} className="card space-y-2.5 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <Avatar name={l.user_name ?? "?"} role={(l.user_role as Role) ?? "teacher"} size="sm" />
+                    <Avatar name={displayName} role={(l.user_role as Role) ?? "teacher"} size="sm" />
                     <div className="min-w-0">
                       <div className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                        {l.user_name ?? "Пользователь"}
+                        {displayName}
                       </div>
                       <div className="truncate text-[11px] text-slate-500">{formatDateTime(l.created_at, tz)}</div>
                     </div>
@@ -330,18 +345,20 @@ export default function DeveloperPage() {
                 const meta = LEVEL_META[l.level] ?? LEVEL_META.info;
                 const expanded = expandedId === l.id;
                 const hasMeta = l.metadata && Object.keys(l.metadata).length > 0;
+                const displayName = maskPii ? maskFullName(l.user_name) : (l.user_name ?? "Пользователь");
+                const displayEmail = maskPii ? maskEmail(l.user_email) : (l.user_email ?? "—");
                 return (
                   <tr key={l.id}>
                     <td className="tabular-nums whitespace-nowrap text-xs">{formatDateTime(l.created_at, tz)}</td>
                     <td>
                       <div className="flex items-center gap-2">
-                        <Avatar name={l.user_name ?? "?"} role={(l.user_role as Role) ?? "teacher"} size="sm" />
+                        <Avatar name={displayName} role={(l.user_role as Role) ?? "teacher"} size="sm" />
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-slate-900 dark:text-white">
-                            {l.user_name ?? "Пользователь"}
+                            {displayName}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {l.user_role ?? "—"} • {l.user_email ?? "—"}
+                            {l.user_role ?? "—"} • {displayEmail}
                           </div>
                         </div>
                       </div>

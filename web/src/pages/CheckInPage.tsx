@@ -344,6 +344,21 @@ export default function CheckInPage() {
     }
   }
 
+  function handleUnlinkBiometric() {
+    setActionError(null);
+    setActionSuccess(null);
+    localStorage.removeItem(credStorageKey);
+    setBioBound(false);
+    setActionSuccess("Привязка Face ID / отпечатка на этом устройстве удалена");
+    void logTelemetry({
+      level: "info",
+      eventName: "bio.unlinked",
+      message: "Удалена привязка биометрии устройства",
+      route: "/checkin",
+      metadata: { platform },
+    });
+  }
+
   async function handleMark(eventType: EventType) {
     setActionError(null);
     setActionSuccess(null);
@@ -454,15 +469,29 @@ export default function CheckInPage() {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            className="sm w-full border-blue-300 bg-white text-blue-700 hover:bg-blue-50 sm:w-auto dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/60"
-            disabled={testingBio || submitting}
-            onClick={handleTestBiometric}
-          >
-            {testingBio ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
-            {bioBound ? "Проверить Face ID / Отпечаток" : "Привязать Face ID / Отпечаток"}
-          </button>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <button
+              type="button"
+              className="sm flex-1 border-blue-300 bg-white text-blue-700 hover:bg-blue-50 sm:flex-none dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/60"
+              disabled={testingBio || submitting}
+              onClick={handleTestBiometric}
+            >
+              {testingBio ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+              {bioBound ? "Проверить Face ID / Отпечаток" : "Привязать Face ID / Отпечаток"}
+            </button>
+            {bioBound && (
+              <button
+                type="button"
+                className="sm text-slate-600 hover:text-rose-600 dark:text-slate-300"
+                disabled={testingBio || submitting}
+                onClick={handleUnlinkBiometric}
+                title="Удалить ключ биометрии с этого телефона"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Отвязать устройство
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Статус геозоны */}

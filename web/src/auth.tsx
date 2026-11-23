@@ -27,13 +27,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    const { data: p } = await supabase.from("users").select("*").eq("id", s.user.id).maybeSingle();
-    setProfile(p as Profile | null);
-    if (p?.school_id) {
-      const { data: sc } = await supabase.from("schools").select("*").eq("id", p.school_id).maybeSingle();
-      setSchool(sc as School | null);
+    try {
+      const { data: p } = await supabase.from("users").select("*").eq("id", s.user.id).maybeSingle();
+      setProfile(p as Profile | null);
+      if (p?.school_id) {
+        const { data: sc } = await supabase.from("schools").select("*").eq("id", p.school_id).maybeSingle();
+        setSchool(sc as School | null);
+      } else {
+        setSchool(null);
+      }
+    } catch {
+      setProfile(null);
+      setSchool(null);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   useEffect(() => {
@@ -62,6 +70,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSchool(data as School | null);
     },
     signOut: async () => {
+      try {
+        sessionStorage.removeItem("classcheck_pending_login_errors");
+      } catch {
+        // ignore storage errors
+      }
       await supabase.auth.signOut();
     },
   };

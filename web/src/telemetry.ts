@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { supabase } from "./supabase";
 import type { TelemetryLevel } from "./types";
+import { sanitizeTelemetryMetadata, sanitizeTelemetryRoute, sanitizeTelemetryText } from "./utils";
 
 export function detectPlatform(): "iPhone (iOS)" | "iPad (iOS)" | "Android" | "Desktop" {
   if (typeof navigator === "undefined") return "Desktop";
@@ -48,14 +49,20 @@ export async function logTelemetry({
     const { data } = await supabase.auth.getSession();
     if (!data.session) return;
 
+    const cleanRoute = sanitizeTelemetryRoute(
+      route ?? (typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/"),
+    );
+    const cleanMessage = message ? sanitizeTelemetryText(message) : null;
+    const cleanMeta = sanitizeTelemetryMetadata(metadata);
+
     await supabase.rpc("log_telemetry", {
       p_level: level,
       p_event_name: eventName,
-      p_message: message ?? null,
+      p_message: cleanMessage,
       p_platform: detectPlatform(),
       p_device_info: detectDeviceInfo(),
-      p_route: route ?? (typeof window !== "undefined" ? window.location.pathname : null),
-      p_metadata: metadata ?? {},
+      p_route: cleanRoute,
+      p_metadata: cleanMeta,
     });
   } catch {
     // Телеметрия никогда не должна ломать основной интерфейс
@@ -103,15 +110,16 @@ export function useGlobalTelemetry(userId?: string) {
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       const btn = target?.closest("button, a") as HTMLElement | null;
-      if (!btn) return;
+      if (!btn || btn.closest("[data-no-telemetry]")) return;
       const rawText = (btn.getAttribute("aria-label") || btn.textContent || "").replace(/\s+/g, " ").trim();
       if (!rawText) return;
+      const safeLabel = sanitizeTelemetryText(rawText.slice(0, 90));
       void logTelemetry({
         level: "action",
         eventName: "ui.click",
-        message: `Нажатие: «${rawText.slice(0, 90)}»`,
+        message: `Нажатие: «${safeLabel}»`,
         route: window.location.pathname,
-        metadata: { tag: btn.tagName.toLowerCase(), label: rawText.slice(0, 90) },
+        metadata: { tag: btn.tagName.toLowerCase(), label: safeLabel },
       });
     };
 

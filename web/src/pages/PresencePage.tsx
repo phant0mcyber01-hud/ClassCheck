@@ -46,8 +46,9 @@ export default function PresencePage() {
   const [modal, setModal] = useState<EditModalMode | null>(null);
 
   const load = useCallback(async () => {
+    const targetDate = date || today;
     const [{ data, error }, { data: staffData }] = await Promise.all([
-      supabase.rpc("get_presence", { p_date: date }),
+      supabase.rpc("get_presence", { p_date: targetDate }),
       supabase.from("users").select("*").eq("is_active", true).order("full_name"),
     ]);
     if (error) setError(humanError(error));
@@ -57,7 +58,7 @@ export default function PresencePage() {
     }
     if (staffData) setStaff(staffData as Profile[]);
     setLoading(false);
-  }, [date]);
+  }, [date, today]);
 
   useEffect(() => {
     setLoading(true);
@@ -149,7 +150,13 @@ export default function PresencePage() {
       <div className="toolbar">
         <label>
           Дата
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => {
+              if (e.target.value) setDate(e.target.value);
+            }}
+          />
         </label>
         <label className="min-w-[220px] flex-1 sm:max-w-sm">
           Поиск сотрудника
