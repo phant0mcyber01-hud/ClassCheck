@@ -80,7 +80,9 @@ export default function StaffPage() {
 
   const filtered = staff.filter((s) => {
     const q = search.trim().toLowerCase();
-    return !q || s.full_name.toLowerCase().includes(q) || (s.email ?? "").toLowerCase().includes(q);
+    if (!q) return true;
+    if (s.full_name.toLowerCase().includes(q)) return true;
+    return !maskPii && (s.email ?? "").toLowerCase().includes(q);
   });
 
   const activeCount = staff.filter((s) => s.is_active).length;

@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, Suspense, lazy, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -6,6 +6,7 @@ import {
   CalendarRange,
   ClipboardList,
   Fingerprint,
+  Loader2,
   LogOut,
   Menu,
   Moon,
@@ -29,15 +30,16 @@ import {
 } from "./components/ui";
 import { logTelemetry, useGlobalTelemetry } from "./telemetry";
 import LoginPage from "./pages/LoginPage";
-import PresencePage from "./pages/PresencePage";
-import TimesheetPage from "./pages/TimesheetPage";
-import JournalPage from "./pages/JournalPage";
-import StaffPage from "./pages/StaffPage";
-import SettingsPage from "./pages/SettingsPage";
-import MyHistoryPage from "./pages/MyHistoryPage";
-import CheckInPage from "./pages/CheckInPage";
-import DesignShowcasePage from "./pages/DesignShowcasePage";
-import DeveloperPage from "./pages/DeveloperPage";
+
+const PresencePage = lazy(() => import("./pages/PresencePage"));
+const TimesheetPage = lazy(() => import("./pages/TimesheetPage"));
+const JournalPage = lazy(() => import("./pages/JournalPage"));
+const StaffPage = lazy(() => import("./pages/StaffPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const MyHistoryPage = lazy(() => import("./pages/MyHistoryPage"));
+const CheckInPage = lazy(() => import("./pages/CheckInPage"));
+const DesignShowcasePage = lazy(() => import("./pages/DesignShowcasePage"));
+const DeveloperPage = lazy(() => import("./pages/DeveloperPage"));
 
 interface NavItem {
   to: string;
@@ -513,26 +515,35 @@ function AppShell() {
       </AnimatePresence>
 
       <main className={cn("content", isMinimalTopNav && "mx-auto w-full max-w-7xl")}>
-        <Routes>
-          {isAdmin && (
-            <>
-              <Route path="/presence" element={<PresencePage />} />
-              <Route path="/timesheet" element={<TimesheetPage />} />
-              <Route path="/journal" element={<JournalPage />} />
-              <Route path="/staff" element={<StaffPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-            </>
-          )}
-          {isDev && (
-            <>
-              <Route path="/dev" element={<DeveloperPage />} />
-              <Route path="/demo" element={<DesignShowcasePage />} />
-            </>
-          )}
-          <Route path="/checkin" element={<CheckInPage />} />
-          <Route path="/me" element={<MyHistoryPage />} />
-          <Route path="*" element={<Navigate to={defaultRoute} replace />} />
-        </Routes>
+        <Suspense
+          fallback={
+            <div className="card flex items-center justify-center gap-2 py-12 text-sm text-slate-500 dark:text-slate-400">
+              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+              <span>Загрузка раздела…</span>
+            </div>
+          }
+        >
+          <Routes>
+            {isAdmin && (
+              <>
+                <Route path="/presence" element={<PresencePage />} />
+                <Route path="/timesheet" element={<TimesheetPage />} />
+                <Route path="/journal" element={<JournalPage />} />
+                <Route path="/staff" element={<StaffPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+              </>
+            )}
+            {isDev && (
+              <>
+                <Route path="/dev" element={<DeveloperPage />} />
+                <Route path="/demo" element={<DesignShowcasePage />} />
+              </>
+            )}
+            <Route path="/checkin" element={<CheckInPage />} />
+            <Route path="/me" element={<MyHistoryPage />} />
+            <Route path="*" element={<Navigate to={defaultRoute} replace />} />
+          </Routes>
+        </Suspense>
       </main>
 
       {/* Fixed Mobile Bottom Navigation Bar */}

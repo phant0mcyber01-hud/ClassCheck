@@ -24,9 +24,9 @@ ClassCheck/
 ### 1. База данных и серверная часть (Supabase)
 
 1. Создайте проект на [supabase.com](https://supabase.com) (или поднимите локально через `supabase start`).
-2. Примените миграцию `supabase/migrations/20261117000001_init_schema.sql`:
+2. Примените все миграции из `supabase/migrations/` (включая `init_schema`, `dev_telemetry_and_role`, `security_pii_hardening` и `review_security_fixes`):
    - Через CLI: `supabase db push`
-   - Либо вставкой содержимого файла в **SQL Editor** в панели Supabase.
+   - Либо последовательным выполнением SQL-файлов в **SQL Editor** в панели Supabase.
 3. Отключите самостоятельную регистрацию в **Authentication → Providers → Email** (`Enable Signups = OFF`), чтобы учётные записи создавались только завучем.
 4. Задеплойте Edge Function управления сотрудниками:
    ```bash

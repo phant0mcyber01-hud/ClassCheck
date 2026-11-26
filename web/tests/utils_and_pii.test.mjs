@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  dayKeyInTz,
   daysBetween,
   formatDateTime,
   formatMinutes,
@@ -23,6 +24,9 @@ test("защита функций дат и часовых поясов от н�
   assert.match(formatTime("2026-11-22T05:30:00Z", "Invalid/Zone"), /^\d{2}:\d{2}$/);
   assert.match(toLocalInput("bad", "Invalid/Zone"), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
   assert.match(todayInTz("Invalid/Zone"), /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(dayKeyInTz("bad-iso", "Asia/Tashkent"), "");
+  assert.equal(dayKeyInTz("2026-11-22T20:30:00Z", "Asia/Tashkent"), "2026-11-23");
+  assert.equal(dayKeyInTz("2026-11-22T20:30:00Z", "Invalid/Zone"), "2026-11-22");
 
   // Пустой или некорректный месяц не вызывает RangeError
   const fallbackMonth = monthBounds("");

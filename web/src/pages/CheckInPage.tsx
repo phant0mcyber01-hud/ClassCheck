@@ -193,6 +193,11 @@ async function verifyPlatformBiometric(userId: string, email: string | null, ful
       await enroll();
       return;
     }
+    if (domErr?.name === "NotSupportedError" || domErr?.name === "SecurityError") {
+      throw new Error(
+        "Face ID / биометрия недоступна в этом режиме браузера. Закройте приватный режим и откройте сайт по HTTPS в Safari или Chrome",
+      );
+    }
     if (domErr?.name === "ConstraintError") {
       throw new Error("Включите Face ID / отпечаток или код-пароль экрана в настройках телефона");
     }

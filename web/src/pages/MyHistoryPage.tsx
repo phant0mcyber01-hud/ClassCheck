@@ -4,7 +4,7 @@ import { useAuth } from "../auth";
 import { MagicKpiCard, PageTransition, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
 import type { AttendanceLog } from "../types";
-import { formatMinutes, formatTime, humanError, monthBounds, todayInTz } from "../utils";
+import { dayKeyInTz, formatMinutes, formatTime, humanError, monthBounds, todayInTz } from "../utils";
 
 export default function MyHistoryPage() {
   const { profile, school } = useAuth();
@@ -37,15 +37,9 @@ export default function MyHistoryPage() {
         if (error) setError(humanError(error));
         else {
           setError(null);
-          const dayFmt = new Intl.DateTimeFormat("en-CA", {
-            timeZone: tz,
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          });
           setLogs(
             ((data ?? []) as AttendanceLog[]).filter((l) => {
-              const d = dayFmt.format(new Date(l.server_timestamp));
+              const d = dayKeyInTz(l.server_timestamp, tz);
               return d >= from && d <= to;
             }),
           );
@@ -55,15 +49,10 @@ export default function MyHistoryPage() {
   }, [month, profile, tz]);
 
   const byDay = useMemo(() => {
-    const dayFmt = new Intl.DateTimeFormat("en-CA", {
-      timeZone: tz,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
     const map = new Map<string, AttendanceLog[]>();
     for (const l of logs) {
-      const d = dayFmt.format(new Date(l.server_timestamp));
+      const d = dayKeyInTz(l.server_timestamp, tz);
+      if (!d) continue;
       const arr = map.get(d) ?? [];
       arr.push(l);
       map.set(d, arr);

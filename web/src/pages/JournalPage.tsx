@@ -6,7 +6,7 @@ import { HistoryModal, LogEditModal, type EditModalMode } from "../components/Lo
 import { Avatar, PageTransition, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
 import type { AttendanceLog, Profile } from "../types";
-import { formatDateTime, humanError, todayInTz } from "../utils";
+import { dayKeyInTz, formatDateTime, humanError, todayInTz } from "../utils";
 
 export default function JournalPage() {
   const { school } = useAuth();
@@ -75,14 +75,8 @@ export default function JournalPage() {
       setError(humanError(error));
     } else {
       setError(null);
-      const dayFmt = new Intl.DateTimeFormat("en-CA", {
-        timeZone: tz,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      });
       const rows = ((data ?? []) as AttendanceLog[]).filter((l) => {
-        const d = dayFmt.format(new Date(l.server_timestamp));
+        const d = dayKeyInTz(l.server_timestamp, tz);
         return d >= from && d <= to;
       });
       setLogs(rows);

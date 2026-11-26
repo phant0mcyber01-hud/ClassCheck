@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import ExcelJS from "exceljs";
 import { motion } from "framer-motion";
 import {
   Ban,
@@ -18,7 +17,7 @@ import { HistoryModal, LogEditModal, type EditModalMode } from "../components/Lo
 import { Avatar, PageTransition, cn, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
 import type { AttendanceLog, Profile, TimesheetRow } from "../types";
-import { daysBetween, formatMinutes, formatTime, humanError, monthBounds, todayInTz } from "../utils";
+import { dayKeyInTz, daysBetween, formatMinutes, formatTime, humanError, monthBounds, todayInTz } from "../utils";
 
 export default function TimesheetPage() {
   const { school } = useAuth();
@@ -121,14 +120,8 @@ export default function TimesheetPage() {
       .lte("server_timestamp", d1.toISOString())
       .order("server_timestamp", { ascending: true });
 
-    const dayFmt = new Intl.DateTimeFormat("en-CA", {
-      timeZone: tz,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
     const dayLogs = ((data ?? []) as AttendanceLog[]).filter(
-      (l) => dayFmt.format(new Date(l.server_timestamp)) === day,
+      (l) => dayKeyInTz(l.server_timestamp, tz) === day,
     );
     setCellModal({ user, day, logs: dayLogs });
     setCellLoading(false);
@@ -137,6 +130,7 @@ export default function TimesheetPage() {
   async function exportXlsx() {
     setExporting(true);
     try {
+      const { default: ExcelJS } = await import("exceljs");
       const wb = new ExcelJS.Workbook();
       wb.creator = "Школьный Табель";
 

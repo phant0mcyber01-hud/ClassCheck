@@ -72,6 +72,23 @@ export function todayInTz(tz: string): string {
   }).format(new Date());
 }
 
+/** Дата события (YYYY-MM-DD) в часовом поясе школы с защитой от невалидных значений */
+export function dayKeyInTz(iso: string | null | undefined, tz: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: safeZone(tz),
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(d);
+  } catch {
+    return "";
+  }
+}
+
 export function formatMinutes(min: number): string {
   if (!Number.isFinite(min) || min < 0) return "0:00";
   const h = Math.floor(min / 60);
