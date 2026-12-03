@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { AlertCircle, KeyRound, Loader2, Lock, LogIn, Mail, ShieldCheck } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, KeyRound, Loader2, Lock, LogIn, Mail, ShieldCheck } from "lucide-react";
 import { cn, useDesignVariant } from "../components/ui";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -82,7 +83,7 @@ export default function LoginPage() {
   const topLine = variant === "minimal" ? "via-indigo-500" : "via-blue-600";
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-slate-50 p-4 sm:p-6 dark:bg-slate-950">
+    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-slate-50 p-4 sm:p-6 dark:bg-slate-950">
       <div className="bg-grid-pattern pointer-events-none absolute inset-0 opacity-70" />
       <div
         className={cn(
@@ -149,7 +150,7 @@ export default function LoginPage() {
           <label htmlFor="login-email">
             Email
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Mail aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 id="login-email"
                 name="email"
@@ -158,10 +159,10 @@ export default function LoginPage() {
                 inputMode="email"
                 autoCapitalize="none"
                 autoCorrect="off"
+                spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                autoFocus
                 placeholder="zavuch@school.ru"
                 className="w-full pl-10"
               />
@@ -171,28 +172,38 @@ export default function LoginPage() {
           <label htmlFor="login-password">
             Пароль
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Lock aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 id="login-password"
                 name="password"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 placeholder="••••••••"
-                className="w-full pl-10"
+                className="w-full pl-10 pr-11"
               />
+              <button
+                type="button"
+                aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 border-0 bg-transparent p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+              </button>
             </div>
           </label>
 
           {error && (
             <motion.div
+              role="alert"
+              aria-live="polite"
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               className="error flex items-center gap-2"
             >
-              <AlertCircle className="h-4 w-4 shrink-0" />
+              <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </motion.div>
           )}

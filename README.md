@@ -2,19 +2,25 @@
 
 Автоматизированная система учёта рабочего времени сотрудников школы с геофенсингом, защитой от подмены GPS и биометрическим подтверждением.
 
+- **Живой сайт (HTTPS):** https://classcheck-school.netlify.app
+- **Подробная инструкция (iPhone, Android, ПК, импорт из Excel/Word/Google Sheets, рассылка в ТГ):** [`docs/INSTRUCTIONS.md`](docs/INSTRUCTIONS.md)
+
 ## Структура репозитория
 
 ```
 ClassCheck/
+├── docs/INSTRUCTIONS.md         # Подробная инструкция для учителей, завучей и рассылки в ТГ
+├── .agents/skills/              # Скилл frontend-css-qa (CSS-специфичность, iOS/mobile QA)
 ├── supabase/
 │   ├── migrations/              # SQL-схема, RLS-политики, RPC-функции и Realtime
-│   ├── functions/admin-users/   # Edge Function для управления учётными записями
+│   ├── functions/admin-users/   # Edge Function для управления и массового импорта сотрудников
 │   ├── tests/                   # Автотесты SQL-логики и RLS (PGlite + node:test)
 │   ├── config.toml
 │   └── seed.sql                 # Начальная настройка школы и первого завуча
 ├── mobile/                      # Мобильное приложение Flutter (iOS / Android)
-├── web/                         # Веб-панель завуча (React + TypeScript + Vite)
-└── .github/workflows/ci.yml     # CI: тесты БД, сборка web, flutter analyze
+├── web/                         # Веб-панель завуча и PWA (React + TypeScript + Vite)
+├── netlify.toml                 # Конфигурация деплоя, SPA-редиректов и заголовков безопасности
+└── .github/workflows/           # CI: тесты БД/web, сборка web, flutter analyze и Android APK
 ```
 
 ---

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   dayKeyInTz,
   daysBetween,
@@ -110,4 +111,12 @@ test("определение встроенного браузера мессе�
   assert.equal(detectIosInAppBrowser(iosGenericWebView, false), "встроенный браузер");
   assert.equal(detectIosInAppBrowser(iosGenericWebView, true), null);
   assert.equal(detectIosInAppBrowser(androidChrome, false), null);
+});
+
+test("CSS специфичность: базовые стили input/button обёрнуты в :where(), чтобы pl-10/pr-11 не перекрывались", () => {
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.match(css, /:where\(\s*input\[type="text"\][\s\S]*input\[type="email"\][\s\S]*input\[type="password"\][\s\S]*input\[type="url"\]/);
+  assert.match(css, /:where\(button\.secondary\)/);
+  assert.match(css, /font-size:\s*16px/);
+  assert.match(css, /prefers-reduced-motion/);
 });

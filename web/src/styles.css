@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --bg: #f8fafc;
   --surface: #ffffff;
   --surface-2: #f1f5f9;
@@ -35,6 +36,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --bg: #020617;
   --surface: #0f172a;
   --surface-2: #1e293b;
@@ -74,7 +76,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  label {
+  :where(label) {
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -83,7 +85,7 @@
     color: var(--text);
   }
 
-  label.inline-check {
+  :where(label.inline-check) {
     flex-direction: row;
     align-items: center;
     gap: 8px;
@@ -92,34 +94,54 @@
     user-select: none;
   }
 
-  input[type="text"],
-  input[type="email"],
-  input[type="password"],
-  input[type="number"],
-  input[type="date"],
-  input[type="month"],
-  input[type="time"],
-  input[type="datetime-local"],
-  select,
-  textarea {
+  :where(
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="number"],
+    input[type="search"],
+    input[type="url"],
+    input[type="tel"],
+    input[type="date"],
+    input[type="month"],
+    input[type="time"],
+    input[type="datetime-local"],
+    select,
+    textarea
+  ) {
     font: inherit;
     padding: 8px 11px;
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface);
     color: var(--text);
+    touch-action: manipulation;
     transition: border-color 0.15s, box-shadow 0.15s;
   }
 
-  input:focus,
-  select:focus,
-  textarea:focus {
+  @media (max-width: 767px) {
+    :where(
+      input[type="text"],
+      input[type="email"],
+      input[type="password"],
+      input[type="number"],
+      input[type="search"],
+      input[type="url"],
+      input[type="tel"],
+      select,
+      textarea
+    ) {
+      font-size: 16px;
+    }
+  }
+
+  :where(input, select, textarea):focus {
     outline: none;
     border-color: var(--primary);
     box-shadow: 0 0 0 3px var(--primary-soft);
   }
 
-  button {
+  :where(button) {
     font: inherit;
     font-weight: 500;
     padding: 8px 14px;
@@ -132,18 +154,24 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
+    touch-action: manipulation;
     transition: background-color 0.15s, border-color 0.15s, transform 0.1s, box-shadow 0.15s;
   }
 
-  button:hover:not(:disabled) {
+  :where(button, a):focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  :where(button):hover:not(:disabled) {
     background: var(--surface-2);
   }
 
-  button:active:not(:disabled) {
+  :where(button):active:not(:disabled) {
     transform: translateY(0.5px);
   }
 
-  button:disabled {
+  :where(button):disabled {
     opacity: 0.55;
     cursor: not-allowed;
   }
@@ -194,6 +222,7 @@
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    min-height: 100dvh;
     background:
       radial-gradient(900px 420px at 85% -10%, rgba(37, 99, 235, 0.08), transparent 60%),
       var(--bg);
@@ -254,7 +283,7 @@
   .content {
     flex: 1;
     min-width: 0;
-    padding: 16px 14px 88px;
+    padding: 16px 14px calc(88px + env(safe-area-inset-bottom));
     overflow-x: auto;
   }
 
@@ -330,6 +359,7 @@
 
   .center {
     min-height: 100vh;
+    min-height: 100dvh;
     display: grid;
     place-items: center;
     padding: 24px;
@@ -343,44 +373,55 @@
     font-size: 12px;
   }
 
-  button.primary {
+  :where(button.primary) {
     background: linear-gradient(135deg, var(--primary), var(--primary-hover));
     border-color: var(--primary-hover);
     color: #fff;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
   }
 
-  button.primary:hover:not(:disabled) {
+  :where(button.primary):hover:not(:disabled) {
     filter: brightness(1.06);
     box-shadow: 0 4px 12px var(--primary-soft);
   }
 
-  button.danger {
+  :where(button.secondary) {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  :where(button.secondary):hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--primary);
+  }
+
+  :where(button.danger) {
     background: #dc2626;
     border-color: #dc2626;
     color: #fff;
   }
 
-  button.danger:hover:not(:disabled) {
+  :where(button.danger):hover:not(:disabled) {
     background: #b91c1c;
   }
 
-  button.danger-outline {
+  :where(button.danger-outline) {
     color: var(--danger);
     border-color: rgba(220, 38, 38, 0.35);
   }
 
-  button.danger-outline:hover:not(:disabled) {
+  :where(button.danger-outline):hover:not(:disabled) {
     background: var(--danger-bg);
   }
 
-  button.sm {
+  :where(button.sm) {
     padding: 5px 10px;
     font-size: 12px;
     border-radius: 7px;
   }
 
-  button.link {
+  :where(button.link) {
     border: none;
     background: none;
     padding: 4px 0;
@@ -388,7 +429,7 @@
     font-size: 13px;
   }
 
-  button.link:hover {
+  :where(button.link):hover {
     background: none;
     text-decoration: underline;
   }
@@ -550,7 +591,9 @@
     width: 100%;
     max-width: 540px;
     max-height: 92vh;
+    max-height: 92dvh;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 18px 16px;
     display: flex;
     flex-direction: column;
@@ -605,5 +648,16 @@
   .bg-grid-pattern {
     background-image: radial-gradient(rgba(148, 163, 184, 0.28) 1px, transparent 1px);
     background-size: 22px 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

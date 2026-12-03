@@ -168,9 +168,10 @@ export default function PresencePage() {
         <label className="min-w-[220px] flex-1 sm:max-w-sm">
           Поиск сотрудника
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
+              autoComplete="off"
               placeholder="ФИО…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
