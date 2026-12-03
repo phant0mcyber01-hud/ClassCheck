@@ -110,7 +110,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  bool get _inZone => _distance != null && _distance! <= _school!.radiusMeters;
+  bool get _inZone {
+    if (_distance == null || _school == null) return false;
+    return _school!.hasPolygon ? _distance! <= 0 : _distance! <= _school!.radiusMeters;
+  }
   bool get _mocked => _fix?.isMocked ?? false;
   bool get _canAct => _inZone && !_mocked && !_locating && !_submitting;
 
@@ -128,8 +131,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         });
       }
       if (fix.isMocked) throw AppException('Обнаружена подмена GPS. Отметка заблокирована');
-      if (dist > _school!.radiusMeters) {
-        throw AppException('Вы вне территории школы (дистанция ${dist.round()} м)');
+      if (!_inZone) {
+        throw AppException(
+          _school!.hasPolygon
+              ? 'Вы вне контура школы (дистанция ${dist.round()} м)'
+              : 'Вы вне территории школы (дистанция ${dist.round()} м)',
+        );
       }
 
       // 2) биометрия (отпечаток / лицо / пароль)
@@ -215,8 +222,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (_distance == null) return (scheme.outline, Icons.gps_not_fixed, 'Местоположение неизвестно');
       final d = _distance!.round();
       return _inZone
-          ? (Colors.green.shade700, Icons.check_circle, 'Вы находитесь в школе (дистанция $d м)')
-          : (scheme.error, Icons.cancel, 'Вы вне территории школы (дистанция $d м)');
+          ? (Colors.green.shade700, Icons.check_circle,
+              _school!.hasPolygon ? 'Вы на территории школы (внутри контура)' : 'Вы находитесь в школе (дистанция $d м)')
+          : (scheme.error, Icons.cancel,
+              _school!.hasPolygon ? 'Вы вне контура школы (дистанция $d м)' : 'Вы вне территории школы (дистанция $d м)');
     }();
 
     final isInside = _today.isInside;

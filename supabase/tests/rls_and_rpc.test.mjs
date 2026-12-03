@@ -22,6 +22,10 @@ const migration4 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261123000001_review_security_fixes.sql"),
   "utf8",
 );
+const migration5 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261203000001_polygon_geofence.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
@@ -50,6 +54,7 @@ async function createDb() {
   await db.exec(migration2);
   await db.exec(migration3);
   await db.exec(migration4);
+  await db.exec(migration5);
 
   await db.exec(`
     insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
@@ -386,4 +391,73 @@ test("ревью-фиксы: рекурсивная очистка JSONB, защ
     as(TEACHER_1, `select log_telemetry('info', 'after.ban', 'should fail')`),
     /USER_INACTIVE/,
   );
+});
+
+test("полигональная геозона (4-угольник и 5-угольник): валидация, попадание внутрь, выход за пределы и откат на круг", async () => {
+  const { as } = await createDb();
+
+  // Менее 3 вершин запрещено CHECK-ограничением
+  await assert.rejects(
+    as(
+      ADMIN_1,
+      `update schools set geofence_polygon = '[[55.75, 37.61], [55.76, 37.62]]'::jsonb where id = '${SCHOOL_1}'`,
+    ),
+    /schools_geofence_polygon_check/,
+  );
+
+  // 4-угольник вокруг точки 55.751244, 37.618423
+  const quad = [
+    [55.7518, 37.6176],
+    [55.7518, 37.6192],
+    [55.7506, 37.6192],
+    [55.7506, 37.6176],
+  ];
+  await as(
+    ADMIN_1,
+    `update schools set geofence_polygon = $1::jsonb where id = '${SCHOOL_1}'`,
+    [JSON.stringify(quad)],
+  );
+
+  // Внутри 4-угольника — успех, дистанция 0
+  const insideQuad = await as(
+    TEACHER_1,
+    "select distance_to_school from register_attendance('check_in', 55.751244, 37.618423, false)",
+  );
+  assert.equal(insideQuad.rows[0].distance_to_school, 0);
+
+  // Снаружи 4-угольника — отказ OUT_OF_ZONE
+  await assert.rejects(
+    as(TEACHER_1, "select register_attendance('check_out', 55.7530, 37.618423, false)"),
+    /OUT_OF_ZONE:\d+/,
+  );
+
+  // 5-угольник вокруг центра
+  const pentagon = [
+    [55.7520, 37.6184],
+    [55.7515, 37.6195],
+    [55.7506, 37.6191],
+    [55.7506, 37.6177],
+    [55.7515, 37.6173],
+  ];
+  await as(
+    ADMIN_1,
+    `update schools set geofence_polygon = $1::jsonb where id = '${SCHOOL_1}'`,
+    [JSON.stringify(pentagon)],
+  );
+
+  // Внутри 5-угольника — успех (check_out)
+  const insidePent = await as(
+    TEACHER_1,
+    "select event_type, distance_to_school from register_attendance('check_out', 55.7512, 37.6184, false)",
+  );
+  assert.equal(insidePent.rows[0].event_type, "check_out");
+  assert.equal(insidePent.rows[0].distance_to_school, 0);
+
+  // Откат на круговой радиус при geofence_polygon = null
+  await as(ADMIN_1, `update schools set geofence_polygon = null where id = '${SCHOOL_1}'`);
+  const circleFallback = await as(
+    TEACHER_1,
+    "select event_type from register_attendance('check_in', 55.751244, 37.618423, false)",
+  );
+  assert.equal(circleFallback.rows[0].event_type, "check_in");
 });

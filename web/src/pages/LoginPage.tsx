@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { AlertCircle, Eye, EyeOff, KeyRound, Loader2, Lock, LogIn, Mail, ShieldCheck } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, KeyRound, Loader2, Lock, LogIn, Mail, Moon, ShieldCheck, Sun } from "lucide-react";
 import { cn, useDesignVariant } from "../components/ui";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
@@ -8,7 +8,13 @@ import { humanError, maskEmail, detectIosInAppBrowser } from "../utils";
 
 const PENDING_LOGIN_ERRORS_KEY = "classcheck_pending_login_errors";
 
-export default function LoginPage() {
+export default function LoginPage({
+  theme = "light",
+  onToggleTheme,
+}: {
+  theme?: "light" | "dark";
+  onToggleTheme?: () => void;
+}) {
   const { variant } = useDesignVariant();
   const iosInApp = detectIosInAppBrowser();
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -77,14 +83,25 @@ export default function LoginPage() {
 
   const glowColor =
     variant === "minimal"
-      ? "from-indigo-400/25 via-violet-300/20 to-sky-400/20"
-      : "from-blue-600/25 via-sky-400/20 to-indigo-500/15";
+      ? "from-indigo-400/25 via-violet-300/20 to-sky-400/20 dark:from-indigo-500/20 dark:via-violet-500/15 dark:to-sky-500/10"
+      : "from-blue-600/25 via-sky-400/20 to-indigo-500/15 dark:from-blue-500/20 dark:via-indigo-500/15 dark:to-sky-500/10";
 
   const topLine = variant === "minimal" ? "via-indigo-500" : "via-blue-600";
 
   return (
     <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-slate-50 p-4 sm:p-6 dark:bg-slate-950">
       <div className="bg-grid-pattern pointer-events-none absolute inset-0 opacity-70" />
+      {onToggleTheme && (
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={theme === "light" ? "Включить тёмную тему" : "Включить светлую тему"}
+          title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
+          className="sm fixed right-4 top-4 z-20 h-9 w-9 rounded-full bg-white/90 p-0 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200"
+        >
+          {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+        </button>
+      )}
       <div
         className={cn(
           "pointer-events-none absolute -top-28 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-gradient-to-tr blur-3xl",
@@ -98,7 +115,7 @@ export default function LoginPage() {
         transition={{ duration: 0.32, ease: "easeOut" }}
         onSubmit={submit}
         className={cn(
-          "relative z-10 w-full max-w-[430px] border border-blue-200/80 bg-white/95 p-6 shadow-xl backdrop-blur-md sm:p-7 dark:border-slate-800 dark:bg-slate-900/95",
+          "relative z-10 w-full max-w-[430px] border border-blue-200/80 bg-white/95 p-6 shadow-xl backdrop-blur-md sm:p-7 dark:border-slate-700/80 dark:bg-slate-900/95 dark:shadow-2xl dark:shadow-blue-950/40",
           variant === "minimal" ? "rounded-3xl" : "rounded-lg",
         )}
       >

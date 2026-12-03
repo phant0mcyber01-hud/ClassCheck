@@ -4,6 +4,7 @@ class School {
   final double latitude;
   final double longitude;
   final int radiusMeters;
+  final List<List<double>>? geofencePolygon;
 
   School({
     required this.id,
@@ -11,7 +12,23 @@ class School {
     required this.latitude,
     required this.longitude,
     required this.radiusMeters,
+    this.geofencePolygon,
   });
+
+  bool get hasPolygon => geofencePolygon != null && geofencePolygon!.length >= 3;
+
+  static List<List<double>>? _parsePolygon(dynamic raw) {
+    if (raw is! List || raw.length < 3) return null;
+    final pts = <List<double>>[];
+    for (final pt in raw) {
+      if (pt is! List || pt.length < 2) return null;
+      final lat = (pt[0] as num?)?.toDouble();
+      final lng = (pt[1] as num?)?.toDouble();
+      if (lat == null || lng == null) return null;
+      pts.add([lat, lng]);
+    }
+    return pts;
+  }
 
   factory School.fromJson(Map<String, dynamic> j) => School(
         id: j['id'] as String,
@@ -19,6 +36,7 @@ class School {
         latitude: (j['latitude'] as num).toDouble(),
         longitude: (j['longitude'] as num).toDouble(),
         radiusMeters: j['radius_meters'] as int,
+        geofencePolygon: _parsePolygon(j['geofence_polygon']),
       );
 }
 

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Suspense, lazy, useState, type FormEvent } from "react";
 import {
   Building2,
   CheckCircle2,
@@ -6,15 +6,29 @@ import {
   Compass,
   ExternalLink,
   Globe,
+  Hexagon,
   Loader2,
   MapPin,
+  Pentagon,
   Radar,
+  RotateCcw,
   Save,
+  Square,
+  Trash2,
 } from "lucide-react";
 import { useAuth } from "../auth";
 import { PageTransition } from "../components/ui";
+import {
+  createRegularPolygon,
+  isValidPolygon,
+  polygonAreaSqMeters,
+  polygonCentroid,
+  type LatLng,
+} from "../geo";
 import { supabase } from "../supabase";
 import { humanError } from "../utils";
+
+const SchoolGeofenceMap = lazy(() => import("../components/SchoolGeofenceMap"));
 
 const TIMEZONES = [
   "Europe/Kaliningrad",
@@ -34,10 +48,18 @@ export default function SettingsPage() {
   const { school, reloadSchool } = useAuth();
   const s = school!;
 
+  const initialPolygon: LatLng[] = isValidPolygon(s.geofence_polygon)
+    ? s.geofence_polygon
+    : createRegularPolygon(s.latitude, s.longitude, s.radius_meters, 4);
+
   const [name, setName] = useState(s.name);
   const [lat, setLat] = useState(String(s.latitude));
   const [lng, setLng] = useState(String(s.longitude));
   const [radius, setRadius] = useState(s.radius_meters);
+  const [zoneMode, setZoneMode] = useState<"polygon" | "circle">(
+    isValidPolygon(s.geofence_polygon) ? "polygon" : "circle",
+  );
+  const [polygon, setPolygon] = useState<LatLng[]>(initialPolygon);
   const [workStart, setWorkStart] = useState(s.work_start_time.slice(0, 5));
   const [timezone, setTimezone] = useState(s.timezone);
 
@@ -45,11 +67,29 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
+  const parsedLat = Number(lat);
+  const parsedLng = Number(lng);
+  const mapCenter: [number, number] = [
+    Number.isFinite(parsedLat) ? parsedLat : s.latitude,
+    Number.isFinite(parsedLng) ? parsedLng : s.longitude,
+  ];
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const latitude = Number(lat);
-    const longitude = Number(lng);
-    if (
+    let latitude = Number(lat);
+    let longitude = Number(lng);
+
+    if (zoneMode === "polygon") {
+      if (polygon.length < 3 || polygon.length > 50 || !isValidPolygon(polygon)) {
+        setError("Укажите контур территории минимум из 3 точек (до 50 точек) на карте");
+        return;
+      }
+      const [cLat, cLng] = polygonCentroid(polygon);
+      latitude = cLat;
+      longitude = cLng;
+      setLat(String(cLat));
+      setLng(String(cLng));
+    } else if (
       Number.isNaN(latitude) ||
       Number.isNaN(longitude) ||
       latitude < -90 ||
@@ -60,6 +100,7 @@ export default function SettingsPage() {
       setError("Укажите корректные координаты широты (-90..90) и долготы (-180..180)");
       return;
     }
+
     setBusy(true);
     setError(null);
     setSaved(false);
@@ -70,6 +111,7 @@ export default function SettingsPage() {
         latitude,
         longitude,
         radius_meters: radius,
+        geofence_polygon: zoneMode === "polygon" ? polygon : null,
         work_start_time: workStart,
         timezone: timezone.trim(),
       })
@@ -90,28 +132,36 @@ export default function SettingsPage() {
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setLat(pos.coords.latitude.toFixed(6));
-        setLng(pos.coords.longitude.toFixed(6));
+        const nextLat = Number(pos.coords.latitude.toFixed(6));
+        const nextLng = Number(pos.coords.longitude.toFixed(6));
+        setLat(String(nextLat));
+        setLng(String(nextLng));
+        if (zoneMode === "polygon") {
+          setPolygon(createRegularPolygon(nextLat, nextLng, radius, Math.max(4, Math.min(polygon.length || 4, 5))));
+        }
       },
       (err) => setError(`Не удалось получить координаты: ${err.message}`),
       { enableHighAccuracy: true, timeout: 8000 },
     );
   }
 
-  const mapUrl = `https://www.openstreetmap.org/?mlat=${encodeURIComponent(lat)}&mlon=${encodeURIComponent(lng)}#map=18/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}`;
-  const ringScale = 44 + ((radius - 50) / 100) * 56; // 44..100px radius preview
+  const googleMapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(String(mapCenter[0]))},${encodeURIComponent(String(mapCenter[1]))}`;
+  const yandexMapsUrl = `https://yandex.ru/maps/?pt=${encodeURIComponent(String(mapCenter[1]))},${encodeURIComponent(String(mapCenter[0]))}&z=18&l=sat,skl`;
+  const polyArea = polygon.length >= 3 ? Math.round(polygonAreaSqMeters(polygon)) : 0;
 
   return (
     <PageTransition>
       <div className="page-header">
         <div>
           <h1>Настройки школы и геозоны</h1>
-          <div className="muted small mt-0.5">Координаты здания, допустимый радиус отметки и график смены</div>
+          <div className="muted small mt-0.5">
+            Интерактивная спутниковая карта, границы территории (4-угольник / 5-угольник / полигон) и график смены
+          </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <form className="card flex flex-col gap-4 lg:col-span-7" onSubmit={submit}>
+        <form className="card flex flex-col gap-4 lg:col-span-6" onSubmit={submit}>
           <label>
             <span className="inline-flex items-center gap-1.5">
               <Building2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
@@ -119,6 +169,37 @@ export default function SettingsPage() {
             </span>
             <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
           </label>
+
+          {/* Выбор типа геозоны */}
+          <div>
+            <div className="mb-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">Тип геозоны</div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setZoneMode("polygon")}
+                className={`justify-start text-left text-xs ${
+                  zoneMode === "polygon"
+                    ? "border-blue-600 bg-blue-50 text-blue-800 ring-1 ring-blue-600 dark:bg-blue-950/60 dark:text-blue-200"
+                    : ""
+                }`}
+              >
+                <Hexagon className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                <span>Контур территории (4/5-уг)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoneMode("circle")}
+                className={`justify-start text-left text-xs ${
+                  zoneMode === "circle"
+                    ? "border-blue-600 bg-blue-50 text-blue-800 ring-1 ring-blue-600 dark:bg-blue-950/60 dark:text-blue-200"
+                    : ""
+                }`}
+              >
+                <Radar className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                <span>Круг по радиусу ({radius} м)</span>
+              </button>
+            </div>
+          </div>
 
           <div className="form-grid">
             <label>
@@ -142,22 +223,21 @@ export default function SettingsPage() {
               <Compass className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               Подставить текущие координаты браузера
             </button>
-            <a
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-blue-700 no-underline hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/50"
-              href={mapUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Проверить точку на карте
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
           </div>
 
           <label>
             <span className="inline-flex items-center gap-1.5">
               <Radar className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              Радиус геозоны: <strong className="text-blue-700 dark:text-blue-300">{radius} м</strong> (от 50 до
-              150 м по ТЗ)
+              {zoneMode === "circle" ? (
+                <>
+                  Радиус геозоны: <strong className="text-blue-700 dark:text-blue-300">{radius} м</strong> (от 50 до 150 м)
+                </>
+              ) : (
+                <>
+                  Масштаб заготовки 4/5-угольника:{" "}
+                  <strong className="text-blue-700 dark:text-blue-300">{radius} м</strong> от центра
+                </>
+              )}
             </span>
             <input
               type="range"
@@ -203,7 +283,7 @@ export default function SettingsPage() {
           {saved && (
             <div className="success flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>Настройки сохранены</span>
+              <span>Настройки и геозона сохранены</span>
             </div>
           )}
 
@@ -215,54 +295,108 @@ export default function SettingsPage() {
           </div>
         </form>
 
-        <div className="card relative overflow-hidden lg:col-span-5 flex flex-col justify-between gap-4">
+        {/* Интерактивная спутниковая карта и редактор контура */}
+        <div className="card relative flex flex-col justify-between gap-4 overflow-hidden lg:col-span-6">
           <span className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-blue-700 via-blue-500 to-sky-400" />
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-              Параметры геофенсинга
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                Интерактивная карта территории
+              </div>
+              <h2 className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">{name || "Школа"}</h2>
             </div>
-            <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{name || "Школа"}</h2>
-          </div>
-
-          <div className="bg-grid-pattern relative flex h-48 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60">
-            <span
-              style={{ width: ringScale * 1.6, height: ringScale * 1.6 }}
-              className="absolute rounded-full border-2 border-dashed border-blue-500/60 bg-blue-500/10 transition-all duration-200"
-            />
-            <span className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white shadow-glow">
-              <MapPin className="h-5 w-5" />
-            </span>
-            <span className="absolute bottom-2.5 right-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-blue-700 ring-1 ring-blue-500/20 dark:bg-slate-900/90 dark:text-blue-300">
-              R = {radius} м
+            <span className="badge ok tabular-nums">
+              {zoneMode === "polygon" ? `${polygon.length} точек • ~${polyArea} м²` : `Круг R = ${radius} м`}
             </span>
           </div>
 
-          <div className="space-y-2 rounded-xl bg-slate-50 p-3.5 text-xs dark:bg-slate-800/50">
-            <div className="flex justify-between gap-2">
-              <span className="muted">Координаты центра:</span>
-              <strong className="tabular-nums">
-                {lat}, {lng}
-              </strong>
+          {zoneMode === "polygon" && (
+            <div className="flex flex-wrap gap-1.5 rounded-lg border border-blue-200/80 bg-blue-50/60 p-2.5 dark:border-blue-900/70 dark:bg-blue-950/30">
+              <button
+                type="button"
+                className="sm"
+                onClick={() => setPolygon(createRegularPolygon(mapCenter[0], mapCenter[1], radius, 4))}
+              >
+                <Square className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                4-угольник
+              </button>
+              <button
+                type="button"
+                className="sm"
+                onClick={() => setPolygon(createRegularPolygon(mapCenter[0], mapCenter[1], radius, 5))}
+              >
+                <Pentagon className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                5-угольник
+              </button>
+              <button
+                type="button"
+                className="sm"
+                disabled={polygon.length === 0}
+                onClick={() => setPolygon((prev) => prev.slice(0, -1))}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Убрать точку
+              </button>
+              <button
+                type="button"
+                className="sm danger-outline"
+                disabled={polygon.length === 0}
+                onClick={() => setPolygon([])}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Очистить
+              </button>
             </div>
-            <div className="flex justify-between gap-2">
-              <span className="muted">Начало смены:</span>
-              <strong className="tabular-nums">{workStart}</strong>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="muted">Часовой пояс:</span>
-              <strong>{timezone}</strong>
-            </div>
-          </div>
+          )}
 
-          <a
-            href={mapUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 no-underline transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          <Suspense
+            fallback={
+              <div className="flex h-80 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-blue-600" />
+                Загрузка спутниковой карты…
+              </div>
+            }
           >
-            Открыть в OpenStreetMap
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+            <SchoolGeofenceMap
+              center={mapCenter}
+              radius={radius}
+              mode={zoneMode}
+              polygon={polygon}
+              onCenterChange={(nextLat, nextLng) => {
+                setLat(String(nextLat));
+                setLng(String(nextLng));
+              }}
+              onPolygonChange={(nextPoly) => {
+                setPolygon(nextPoly);
+                if (nextPoly.length >= 3) {
+                  const [cLat, cLng] = polygonCentroid(nextPoly);
+                  setLat(String(cLat));
+                  setLng(String(cLng));
+                }
+              }}
+            />
+          </Suspense>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 no-underline transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              Открыть в Google Maps
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <a
+              href={yandexMapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 no-underline transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              Яндекс Карты (Спутник)
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
       </div>
     </PageTransition>

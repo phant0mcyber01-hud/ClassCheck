@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -177,8 +178,63 @@ class AttendanceService {
     return LocationFix(best.latitude, best.longitude, best.accuracy, mocked);
   }
 
-  double distanceTo(LocationFix fix, School school) =>
-      Geolocator.distanceBetween(fix.lat, fix.lng, school.latitude, school.longitude);
+  bool isPointInPolygon(double lat, double lng, List<List<double>> poly) {
+    if (poly.length < 3) return false;
+    var inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      final latI = poly[i][0];
+      final lngI = poly[i][1];
+      final latJ = poly[j][0];
+      final lngJ = poly[j][1];
+      final intersect = (latI > lat) != (latJ > lat) &&
+          lng < (lngJ - lngI) * (lat - latI) / ((latJ - latI) == 0 ? 1e-12 : (latJ - latI)) + lngI;
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  double distanceToPolygonMeters(double lat, double lng, List<List<double>> poly) {
+    if (poly.length < 3) return double.infinity;
+    if (isPointInPolygon(lat, lng, poly)) return 0.0;
+
+    final kx = 111320.0 * math.cos(lat * math.pi / 180.0);
+    const ky = 110540.0;
+    var minDist = double.infinity;
+
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      final ax = (poly[j][1] - lng) * kx;
+      final ay = (poly[j][0] - lat) * ky;
+      final bx = (poly[i][1] - lng) * kx;
+      final by = (poly[i][0] - lat) * ky;
+
+      final dx = bx - ax;
+      final dy = by - ay;
+      final segLenSq = dx * dx + dy * dy;
+      final double dist;
+      if (segLenSq == 0) {
+        dist = math.sqrt(ax * ax + ay * ay);
+      } else {
+        final t = (-(ax * dx + ay * dy) / segLenSq).clamp(0.0, 1.0);
+        final px = ax + t * dx;
+        final py = ay + t * dy;
+        dist = math.sqrt(px * px + py * py);
+      }
+      if (dist < minDist) minDist = dist;
+    }
+    return minDist;
+  }
+
+  double distanceTo(LocationFix fix, School school) {
+    if (school.hasPolygon) {
+      return distanceToPolygonMeters(fix.lat, fix.lng, school.geofencePolygon!);
+    }
+    return Geolocator.distanceBetween(fix.lat, fix.lng, school.latitude, school.longitude);
+  }
+
+  bool isInsideZone(LocationFix fix, School school) {
+    final dist = distanceTo(fix, school);
+    return school.hasPolygon ? dist <= 0 : dist <= school.radiusMeters;
+  }
 
   // -------------------------------------------------------------- биометрия
 

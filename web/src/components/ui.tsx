@@ -288,25 +288,25 @@ export function MagicKpiCard({
     },
     emerald: {
       top: "from-emerald-500 via-teal-400 to-transparent",
-      left: "border-l-4 border-l-emerald-600",
+      left: "border-l-4 border-l-emerald-600 dark:border-l-emerald-500",
       icon: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
       ring: "ring-emerald-500/40 border-emerald-500",
     },
     amber: {
       top: "from-amber-500 via-orange-400 to-transparent",
-      left: "border-l-4 border-l-amber-500",
+      left: "border-l-4 border-l-amber-500 dark:border-l-amber-400",
       icon: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
       ring: "ring-amber-500/40 border-amber-500",
     },
     rose: {
       top: "from-rose-500 via-pink-400 to-transparent",
-      left: "border-l-4 border-l-rose-600",
+      left: "border-l-4 border-l-rose-600 dark:border-l-rose-500",
       icon: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
       ring: "ring-rose-500/40 border-rose-500",
     },
     slate: {
       top: "from-slate-400 via-slate-300 to-transparent",
-      left: "border-l-4 border-l-slate-400",
+      left: "border-l-4 border-l-slate-400 dark:border-l-slate-500",
       icon: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
       ring: "ring-slate-400/40 border-slate-500",
     },
@@ -324,12 +324,13 @@ export function MagicKpiCard({
   return (
     <Comp
       {...(onClick ? { type: "button" as const, onClick } : {})}
+      data-motion="true"
       whileHover={{ y: -2 }}
       whileTap={onClick ? { scale: 0.985 } : undefined}
       className={cn(
-        "group relative overflow-hidden p-4 text-left transition-colors",
+        "group relative block w-full overflow-hidden p-4 text-left transition-colors",
         shapeClass,
-        onClick && "cursor-pointer hover:border-slate-300 dark:hover:border-slate-700",
+        onClick && "cursor-pointer hover:border-slate-300 hover:bg-slate-50/80 dark:hover:border-slate-700 dark:hover:bg-slate-800/80",
         active && cn("ring-2", t.ring),
       )}
     >

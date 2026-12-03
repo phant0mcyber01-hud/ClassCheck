@@ -9,6 +9,7 @@ export interface School {
   latitude: number;
   longitude: number;
   radius_meters: number;
+  geofence_polygon?: [number, number][] | null;
   work_start_time: string;
   timezone: string;
 }

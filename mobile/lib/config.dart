@@ -3,8 +3,8 @@
 class AppConfig {
   static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-  static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.1');
-  static const appBuild = int.fromEnvironment('APP_BUILD', defaultValue: 2);
+  static const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.2');
+  static const appBuild = int.fromEnvironment('APP_BUILD', defaultValue: 3);
   static const versionCheckUrl = String.fromEnvironment(
     'VERSION_CHECK_URL',
     defaultValue: 'https://classcheck-school.netlify.app/app-version.json',

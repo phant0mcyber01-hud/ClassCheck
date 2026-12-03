@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../auth";
 import { PageTransition } from "../components/ui";
+import { evaluateGeofence, isValidPolygon } from "../geo";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
 import type { EventType } from "../types";
@@ -33,16 +34,6 @@ interface GpsFix {
   lat: number;
   lng: number;
   accuracy: number;
-}
-
-function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const rad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = rad(lat2 - lat1);
-  const dLng = rad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.sqrt(a));
 }
 
 function toBase64Url(buf: ArrayBuffer): string {
@@ -293,7 +284,8 @@ export default function CheckInPage() {
     setLocationError(null);
     try {
       const measured = await measureBestGps();
-      const dist = haversineMeters(measured.lat, measured.lng, s.latitude, s.longitude);
+      const geo = evaluateGeofence(measured.lat, measured.lng, s);
+      const dist = geo.distanceMeters;
       setFix(measured);
       setDistance(dist);
       void logTelemetry({
@@ -301,7 +293,12 @@ export default function CheckInPage() {
         eventName: "gps.fix",
         message: `GPS: дистанция ${Math.round(dist)} м (±${Math.round(measured.accuracy)} м)`,
         route: "/checkin",
-        metadata: { distance_m: Math.round(dist), accuracy_m: Math.round(measured.accuracy), in_zone: dist <= s.radius_meters },
+        metadata: {
+          distance_m: Math.round(dist),
+          accuracy_m: Math.round(measured.accuracy),
+          in_zone: geo.inZone,
+          zone_mode: geo.mode,
+        },
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -317,14 +314,15 @@ export default function CheckInPage() {
     } finally {
       setLocating(false);
     }
-  }, [s.latitude, s.longitude, s.radius_meters]);
+  }, [s]);
 
   useEffect(() => {
     loadToday();
     refreshLocation();
   }, [loadToday, refreshLocation]);
 
-  const inZone = distance !== null && distance <= s.radius_meters;
+  const hasPolygon = isValidPolygon(s.geofence_polygon);
+  const inZone = distance !== null && (hasPolygon ? distance <= 0 : distance <= s.radius_meters);
   const isInside = today?.last_event === "check_in";
   const canAct = online && inZone && !locating && !submitting && !testingBio && !loadingToday;
 
@@ -385,12 +383,17 @@ export default function CheckInPage() {
     try {
       // 1. Свежий замер GPS
       const freshFix = await measureBestGps();
-      const dist = haversineMeters(freshFix.lat, freshFix.lng, s.latitude, s.longitude);
+      const geo = evaluateGeofence(freshFix.lat, freshFix.lng, s);
+      const dist = geo.distanceMeters;
       setFix(freshFix);
       setDistance(dist);
 
-      if (dist > s.radius_meters) {
-        throw new Error(`Вы вне территории школы (дистанция ${Math.round(dist)} м)`);
+      if (!geo.inZone) {
+        throw new Error(
+          geo.mode === "polygon"
+            ? `Вы вне контура школы (дистанция ${Math.round(dist)} м)`
+            : `Вы вне территории школы (дистанция ${Math.round(dist)} м)`,
+        );
       }
 
       // 2. Проверка Face ID / Touch ID / отпечатка / код-пароля
@@ -449,7 +452,10 @@ export default function CheckInPage() {
         <div>
           <h1>Отметка посещаемости</h1>
           <div className="muted small mt-0.5">
-            {s.name} • радиус геозоны {s.radius_meters} м
+            {s.name} •{" "}
+            {hasPolygon
+              ? `контур территории (${s.geofence_polygon!.length} точек)`
+              : `радиус геозоны ${s.radius_meters} м`}
           </div>
         </div>
         <button type="button" onClick={() => { loadToday(); refreshLocation(); }} disabled={locating || submitting}>
@@ -558,15 +564,21 @@ export default function CheckInPage() {
                     ? locationError
                     : distance !== null
                       ? inZone
-                        ? `Вы находитесь в школе (дистанция ${Math.round(distance)} м)`
-                        : `Вы вне территории школы (дистанция ${Math.round(distance)} м)`
+                        ? hasPolygon
+                          ? "Вы находитесь на территории школы (внутри контура)"
+                          : `Вы находитесь в школе (дистанция ${Math.round(distance)} м)`
+                        : hasPolygon
+                          ? `Вы вне контура школы (дистанция ${Math.round(distance)} м)`
+                          : `Вы вне территории школы (дистанция ${Math.round(distance)} м)`
                       : "Координаты ещё не получены"}
               </div>
               {fix && (
                 <div className="muted mt-1 flex items-center gap-1.5 text-xs">
                   <MapPin className="h-3.5 w-3.5" />
                   <span>
-                    Точность GPS: ±{Math.round(fix.accuracy)} м (допустимый радиус: {s.radius_meters} м)
+                    {hasPolygon
+                      ? `Точность GPS: ±${Math.round(fix.accuracy)} м • режим полигона`
+                      : `Точность GPS: ±${Math.round(fix.accuracy)} м (допустимый радиус: ${s.radius_meters} м)`}
                   </span>
                 </div>
               )}

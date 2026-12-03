@@ -125,6 +125,8 @@ function AppShell() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("classcheck-theme", theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#020617" : "#0f2547");
   }, [theme]);
 
   useEffect(() => {
@@ -144,7 +146,9 @@ function AppShell() {
     );
   }
 
-  if (!session) return <LoginPage />;
+  if (!session) {
+    return <LoginPage theme={theme} onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))} />;
+  }
 
   if (!profile || !profile.is_active || !school) {
     return (
@@ -293,7 +297,7 @@ function AppShell() {
           className={cn(
             "sticky top-0 z-40 flex items-center justify-between gap-3 border-b px-4 py-2.5 backdrop-blur-md",
             isAcademic
-              ? "border-blue-900 bg-[#0f2547] text-white"
+              ? "border-blue-900 bg-[#0f2547] text-white dark:bg-[#09162e]"
               : "border-slate-200/80 bg-white/90 dark:border-slate-800 dark:bg-slate-900/90",
           )}
         >
@@ -465,7 +469,7 @@ function AppShell() {
               className={cn(
                 "flex h-full w-72 max-w-[85vw] flex-col border-r p-4 shadow-2xl",
                 isAcademic
-                  ? "border-blue-900 bg-[#0f2547] text-white"
+                  ? "border-blue-900 bg-[#0f2547] text-white dark:bg-[#09162e]"
                   : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900",
               )}
             >
