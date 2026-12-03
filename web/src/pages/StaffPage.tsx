@@ -5,6 +5,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   GraduationCap,
   KeyRound,
   Loader2,
@@ -19,13 +20,14 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../auth";
+import { StaffImportModal } from "../components/StaffImportModal";
 import { Avatar, PageTransition, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
 import type { Profile, Role } from "../types";
 import { humanError, maskEmail } from "../utils";
 
 export default function StaffPage() {
-  const { profile: me } = useAuth();
+  const { profile: me, school } = useAuth();
   const { isCompact } = useScreenSize();
   const [staff, setStaff] = useState<Profile[]>([]);
   const [search, setSearch] = useState("");
@@ -35,6 +37,7 @@ export default function StaffPage() {
   const [message, setMessage] = useState<string | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editUser, setEditUser] = useState<Profile | null>(null);
   const [resetUser, setResetUser] = useState<Profile | null>(null);
 
@@ -94,10 +97,16 @@ export default function StaffPage() {
           <h1>Сотрудники школы</h1>
           <div className="muted small mt-0.5">Управление учётными записями учителей и администрации</div>
         </div>
-        <button type="button" className="primary w-full sm:w-auto" onClick={() => setCreateOpen(true)}>
-          <UserPlus className="h-4 w-4" />
-          Добавить сотрудника
-        </button>
+        <div className="actions w-full sm:w-auto">
+          <button type="button" className="secondary w-full sm:w-auto" onClick={() => setImportOpen(true)}>
+            <FileSpreadsheet className="h-4 w-4" />
+            Импорт (Excel / Word / Sheets)
+          </button>
+          <button type="button" className="primary w-full sm:w-auto" onClick={() => setCreateOpen(true)}>
+            <UserPlus className="h-4 w-4" />
+            Добавить сотрудника
+          </button>
+        </div>
       </div>
 
       <div className="toolbar">
@@ -313,6 +322,18 @@ export default function StaffPage() {
           onDone={() => {
             setResetUser(null);
             setMessage(`Пароль для ${resetUser.full_name} обновлён`);
+          }}
+        />
+      )}
+      {importOpen && (
+        <StaffImportModal
+          schoolName={school?.name ?? "Школа"}
+          invokeAdminUsers={invokeAdminUsers}
+          onClose={() => setImportOpen(false)}
+          onImported={(count) => {
+            setImportOpen(false);
+            setMessage(`Импортировано сотрудников: ${count}`);
+            load();
           }}
         />
       )}

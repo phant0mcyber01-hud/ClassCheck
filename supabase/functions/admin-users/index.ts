@@ -146,6 +146,95 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    case "bulk_create": {
+      const rawItems = Array.isArray(body.items) ? body.items : null;
+      if (!rawItems || rawItems.length === 0) {
+        return json({ error: "VALIDATION", message: "Список сотрудников пуст" }, 400);
+      }
+      if (rawItems.length > 100) {
+        return json({ error: "VALIDATION", message: "Максимум 100 сотрудников за один импорт" }, 400);
+      }
+
+      const results: Array<{
+        full_name: string;
+        email: string;
+        ok: boolean;
+        id?: string;
+        error?: string;
+      }> = [];
+
+      for (const raw of rawItems) {
+        const item = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        const fullName = String(item.full_name ?? "").trim();
+        const email = String(item.email ?? "").trim().toLowerCase();
+        const password = String(item.password ?? "");
+        const role =
+          item.role === "developer" && caller.role === "developer"
+            ? "developer"
+            : item.role === "admin"
+              ? "admin"
+              : "teacher";
+
+        if (!email || !email.includes("@") || password.length < 8 || !fullName || fullName.length > 120) {
+          results.push({
+            full_name: fullName || "—",
+            email,
+            ok: false,
+            error: "Некорректный email, ФИО (до 120 символов) или пароль короче 8 символов",
+          });
+          continue;
+        }
+
+        const { data: created, error } = await admin.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { full_name: fullName },
+        });
+        if (error || !created.user) {
+          results.push({
+            full_name: fullName,
+            email,
+            ok: false,
+            error: error?.message ?? "Ошибка создания учётной записи",
+          });
+          continue;
+        }
+
+        const { error: insertError } = await admin.from("users").insert({
+          id: created.user.id,
+          school_id: caller.school_id,
+          full_name: fullName,
+          email,
+          role,
+        });
+        if (insertError) {
+          await admin.auth.admin.deleteUser(created.user.id);
+          results.push({
+            full_name: fullName,
+            email,
+            ok: false,
+            error: insertError.message,
+          });
+          continue;
+        }
+
+        results.push({
+          full_name: fullName,
+          email,
+          ok: true,
+          id: created.user.id,
+        });
+      }
+
+      const createdCount = results.filter((r) => r.ok).length;
+      return json({
+        results,
+        created: createdCount,
+        failed: results.length - createdCount,
+      });
+    }
+
     default:
       return json({ error: "UNKNOWN_ACTION" }, 400);
   }

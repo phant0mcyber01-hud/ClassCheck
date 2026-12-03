@@ -7,13 +7,14 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/utils_and_pii.test.mjs"
+    "test": "node --test tests/utils_and_pii.test.mjs tests/staff_import.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
     "clsx": "^2.1.1",
     "exceljs": "^4.4.0",
     "framer-motion": "^14.14.0",
+    "jszip": "^3.10.1",
     "lucide-react": "^1.76.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

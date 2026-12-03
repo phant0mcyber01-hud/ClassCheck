@@ -14,6 +14,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Sun,
   Terminal,
   UserCheck,
@@ -40,6 +41,7 @@ const MyHistoryPage = lazy(() => import("./pages/MyHistoryPage"));
 const CheckInPage = lazy(() => import("./pages/CheckInPage"));
 const DesignShowcasePage = lazy(() => import("./pages/DesignShowcasePage"));
 const DeveloperPage = lazy(() => import("./pages/DeveloperPage"));
+const AppsPage = lazy(() => import("./pages/AppsPage"));
 
 interface NavItem {
   to: string;
@@ -181,6 +183,7 @@ function AppShell() {
       : []),
     { to: "/checkin", label: "Отметиться (GPS)", shortLabel: "Отметка", icon: <Fingerprint className="h-4 w-4" /> },
     { to: "/me", label: "Моя посещаемость", shortLabel: "История", icon: <UserCheck className="h-4 w-4" /> },
+    { to: "/apps", label: "Приложения (Android / iPhone / ПК)", shortLabel: "Прилож.", icon: <Smartphone className="h-4 w-4" /> },
     ...(isDev
       ? [{ to: "/dev", label: "Консоль разработчика", shortLabel: "Разраб", icon: <Terminal className="h-4 w-4" /> }]
       : []),
@@ -541,6 +544,7 @@ function AppShell() {
             )}
             <Route path="/checkin" element={<CheckInPage />} />
             <Route path="/me" element={<MyHistoryPage />} />
+            <Route path="/apps" element={<AppsPage />} />
             <Route path="*" element={<Navigate to={defaultRoute} replace />} />
           </Routes>
         </Suspense>
