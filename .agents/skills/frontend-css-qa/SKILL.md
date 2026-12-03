@@ -11,12 +11,13 @@ description: >-
 
 Distilled from `anthropics/skills` (`frontend-design`), `vercel-labs/agent-skills` (`web-design-guidelines`), and real-world Tailwind + iOS Safari production bugs.
 
-## 1. Zero-Specificity Base Rules (Tailwind CSS v3/v4 Cascade Safety)
-- **NEVER write raw element+attribute selectors like `input[type="email"]`, `button.sm`, or `select` with `padding`/`margin`/`border` outside `:where(...)` when combining with Tailwind utilities.**
-  - In Tailwind v3, `@layer base` does not emit native CSS `@layer`; `input[type="email"]` has specificity `(0,1,1)` which **silently overrides** Tailwind utilities like `pl-10` `(0,1,0)`, causing leading icons to overlap placeholder/input text!
-- **ALWAYS wrap base form/table/button selectors in `:where(...)`** so their specificity is `(0,0,0)` and every Tailwind utility (`pl-10`, `pr-10`, `px-3`, `py-2`, `rounded-lg`, `bg-*`) wins predictably without `!important`.
+## 1. Exact `(0,0,1)` Base Rules (Tailwind CSS v3/v4 Cascade Safety)
+- **NEVER write `input[type="email"]` or `button.sm` directly** — specificity `(0,1,1)` beats Tailwind utilities like `pl-10` `(0,1,0)`, causing leading icons to overlap placeholder/input text!
+- **NEVER wrap the whole element in `:where(input[type="email"])` or `:where(button.primary)` in Tailwind v3** — specificity `(0,0,0)` LOSES to Tailwind Preflight's own `input { padding: 0; font-size: 100% }` and `button { background-color: transparent; background-image: none }` `(0,0,1)`, collapsing input padding/height and stripping button fills!
+- **ALWAYS keep the element selector outside `:where(...)` — `input:where([type="text"], [type="email"], ...)` and `button:where(.primary)`:**
+  - Specificity is exactly **`(0,0,1)`**: it **beats** Tailwind Preflight (`(0,0,1)` earlier in cascade) AND **yields** cleanly to every Tailwind utility (`.pl-10`, `.pr-11`, `.py-2.5`, `.bg-blue-50` at `(0,1,0)`)!
 - **Include EVERY input type** used in the app inside base styling: `text`, `email`, `password`, `number`, `search`, `url`, `tel`, `date`, `month`, `time`, `datetime-local`, `select`, `textarea`.
-- **Never reference undefined component classes** (e.g. `.secondary` or `.ghost`) in JSX — either define them explicitly inside `@layer components` with `:where(...)` or compose pure Tailwind utility classes.
+- **Never reference undefined component classes** (e.g. `.secondary` or `.ghost`) in JSX — either define them explicitly inside `@layer components` with `button:where(.secondary)` or compose pure Tailwind utility classes.
 
 ## 2. Inputs With Leading/Trailing Icons
 - Leading icon (`left-3`, width `16px` = ends at `28px`) MUST pair with `pl-10` (`40px`) or `pl-11` (`44px`) on the `<input>` (leaving `>= 12px` visual breathing room).

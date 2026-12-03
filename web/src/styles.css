@@ -76,7 +76,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  :where(label) {
+  label {
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -85,7 +85,7 @@
     color: var(--text);
   }
 
-  :where(label.inline-check) {
+  label:where(.inline-check) {
     flex-direction: row;
     align-items: center;
     gap: 8px;
@@ -94,23 +94,23 @@
     user-select: none;
   }
 
-  :where(
-    input[type="text"],
-    input[type="email"],
-    input[type="password"],
-    input[type="number"],
-    input[type="search"],
-    input[type="url"],
-    input[type="tel"],
-    input[type="date"],
-    input[type="month"],
-    input[type="time"],
-    input[type="datetime-local"],
-    select,
-    textarea
-  ) {
+  input:where(
+    [type="text"],
+    [type="email"],
+    [type="password"],
+    [type="number"],
+    [type="search"],
+    [type="url"],
+    [type="tel"],
+    [type="date"],
+    [type="month"],
+    [type="time"],
+    [type="datetime-local"]
+  ),
+  select,
+  textarea {
     font: inherit;
-    padding: 8px 11px;
+    padding: 9px 12px;
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface);
@@ -120,28 +120,30 @@
   }
 
   @media (max-width: 767px) {
-    :where(
-      input[type="text"],
-      input[type="email"],
-      input[type="password"],
-      input[type="number"],
-      input[type="search"],
-      input[type="url"],
-      input[type="tel"],
-      select,
-      textarea
-    ) {
+    input:where(
+      [type="text"],
+      [type="email"],
+      [type="password"],
+      [type="number"],
+      [type="search"],
+      [type="url"],
+      [type="tel"]
+    ),
+    select,
+    textarea {
       font-size: 16px;
     }
   }
 
-  :where(input, select, textarea):focus {
+  input:focus,
+  select:focus,
+  textarea:focus {
     outline: none;
     border-color: var(--primary);
     box-shadow: 0 0 0 3px var(--primary-soft);
   }
 
-  :where(button) {
+  button {
     font: inherit;
     font-weight: 500;
     padding: 8px 14px;
@@ -158,20 +160,21 @@
     transition: background-color 0.15s, border-color 0.15s, transform 0.1s, box-shadow 0.15s;
   }
 
-  :where(button, a):focus-visible {
+  button:focus-visible,
+  a:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
 
-  :where(button):hover:not(:disabled) {
+  button:hover:not(:disabled) {
     background: var(--surface-2);
   }
 
-  :where(button):active:not(:disabled) {
+  button:active:not(:disabled) {
     transform: translateY(0.5px);
   }
 
-  :where(button):disabled {
+  button:disabled {
     opacity: 0.55;
     cursor: not-allowed;
   }
@@ -373,55 +376,55 @@
     font-size: 12px;
   }
 
-  :where(button.primary) {
+  button:where(.primary) {
     background: linear-gradient(135deg, var(--primary), var(--primary-hover));
     border-color: var(--primary-hover);
     color: #fff;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
   }
 
-  :where(button.primary):hover:not(:disabled) {
+  button:where(.primary):hover:not(:disabled) {
     filter: brightness(1.06);
     box-shadow: 0 4px 12px var(--primary-soft);
   }
 
-  :where(button.secondary) {
+  button:where(.secondary) {
     background: var(--surface);
     border-color: var(--border);
     color: var(--text);
   }
 
-  :where(button.secondary):hover:not(:disabled) {
+  button:where(.secondary):hover:not(:disabled) {
     background: var(--surface-2);
     border-color: var(--primary);
   }
 
-  :where(button.danger) {
+  button:where(.danger) {
     background: #dc2626;
     border-color: #dc2626;
     color: #fff;
   }
 
-  :where(button.danger):hover:not(:disabled) {
+  button:where(.danger):hover:not(:disabled) {
     background: #b91c1c;
   }
 
-  :where(button.danger-outline) {
+  button:where(.danger-outline) {
     color: var(--danger);
     border-color: rgba(220, 38, 38, 0.35);
   }
 
-  :where(button.danger-outline):hover:not(:disabled) {
+  button:where(.danger-outline):hover:not(:disabled) {
     background: var(--danger-bg);
   }
 
-  :where(button.sm) {
+  button:where(.sm) {
     padding: 5px 10px;
     font-size: 12px;
     border-radius: 7px;
   }
 
-  :where(button.link) {
+  button:where(.link) {
     border: none;
     background: none;
     padding: 4px 0;
@@ -429,7 +432,7 @@
     font-size: 13px;
   }
 
-  :where(button.link):hover {
+  button:where(.link):hover {
     background: none;
     text-decoration: underline;
   }

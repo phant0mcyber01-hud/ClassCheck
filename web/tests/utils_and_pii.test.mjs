@@ -113,10 +113,12 @@ test("определение встроенного браузера мессе�
   assert.equal(detectIosInAppBrowser(androidChrome, false), null);
 });
 
-test("CSS специфичность: базовые стили input/button обёрнуты в :where(), чтобы pl-10/pr-11 не перекрывались", () => {
+test("CSS специфичность: базовые стили input/button имеют специфичность (0,0,1), побеждают Preflight и уступают pl-10/pr-11", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-  assert.match(css, /:where\(\s*input\[type="text"\][\s\S]*input\[type="email"\][\s\S]*input\[type="password"\][\s\S]*input\[type="url"\]/);
-  assert.match(css, /:where\(button\.secondary\)/);
+  assert.match(css, /input:where\(\s*\[type="text"\][\s\S]*\[type="email"\][\s\S]*\[type="password"\][\s\S]*\[type="url"\]/);
+  assert.match(css, /button:where\(\.primary\)/);
+  assert.match(css, /button:where\(\.secondary\)/);
+  assert.doesNotMatch(css, /:where\(\s*input\[type=/);
   assert.match(css, /font-size:\s*16px/);
   assert.match(css, /prefers-reduced-motion/);
 });
