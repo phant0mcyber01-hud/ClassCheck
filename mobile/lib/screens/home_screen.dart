@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models.dart';
 import '../services/attendance_service.dart';
+import '../widgets/update_banner.dart';
 import 'history_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -229,6 +230,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          const UpdateBanner(),
           Card(
             color: color.withValues(alpha: 0.1),
             child: Padding(

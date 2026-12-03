@@ -14,7 +14,8 @@ import { PageTransition } from "../components/ui";
 import { detectPlatform } from "../telemetry";
 
 const REPO_URL = "https://github.com/phant0mcyber01-hud/ClassCheck";
-const ANDROID_WORKFLOW_URL = `${REPO_URL}/actions/workflows/build-android.yml`;
+const ANDROID_WORKFLOW_URL = `${REPO_URL}/releases/latest/download/ClassCheck.apk`;
+const ANDROID_ACTIONS_URL = `${REPO_URL}/actions/workflows/build-android.yml`;
 
 export default function AppsPage() {
   const platform = detectPlatform();
@@ -88,11 +89,15 @@ export default function AppsPage() {
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2.5 text-xs font-semibold text-white no-underline transition hover:bg-blue-700"
             >
               <Download className="h-4 w-4" />
-              Скачать ClassCheck.apk (GitHub Actions)
+              Скачать ClassCheck.apk (последняя версия)
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              Либо в Chrome на Android: <strong>⋮ → Добавить на гл. экран</strong> (PWA).
+              Запасная ссылка:{" "}
+              <a href={ANDROID_ACTIONS_URL} target="_blank" rel="noreferrer" className="text-blue-600 underline dark:text-blue-400">
+                GitHub Actions
+              </a>{" "}
+              • либо в Chrome: <strong>⋮ → Добавить на гл. экран</strong>.
             </div>
           </div>
         </div>

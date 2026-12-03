@@ -1,0 +1,8 @@
+{
+  "version": "1.0.1",
+  "build": 2,
+  "mandatory": false,
+  "apkUrl": "https://github.com/phant0mcyber01-hud/ClassCheck/releases/latest/download/ClassCheck.apk",
+  "releasePageUrl": "https://classcheck-school.netlify.app/apps",
+  "notes": "Добавлены уведомления об обновлениях APK, быстрое назначение ролей и защита при открытии в Telegram на iPhone."
+}

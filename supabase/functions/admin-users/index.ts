@@ -146,6 +146,26 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    case "set_role": {
+      const userId = String(body.user_id ?? "");
+      const nextRole = String(body.role ?? "");
+      if (!["teacher", "admin", "developer"].includes(nextRole)) {
+        return json({ error: "VALIDATION", message: "Недопустимая роль" }, 400);
+      }
+      if (userId === caller.id) return json({ error: "CANNOT_DEMOTE_SELF" }, 400);
+      const target = await getTargetUser(userId);
+      if (!target || target.school_id !== caller.school_id) return json({ error: "FORBIDDEN" }, 403);
+      if ((target.role === "developer" || nextRole === "developer") && caller.role !== "developer") {
+        return json(
+          { error: "FORBIDDEN", message: "Только разработчик может назначать или снимать роль разработчика" },
+          403,
+        );
+      }
+      const { error } = await admin.from("users").update({ role: nextRole }).eq("id", userId);
+      if (error) return json({ error: "UPDATE_FAILED", message: error.message }, 400);
+      return json({ ok: true, role: nextRole });
+    }
+
     case "bulk_create": {
       const rawItems = Array.isArray(body.items) ? body.items : null;
       if (!rawItems || rawItems.length === 0) {

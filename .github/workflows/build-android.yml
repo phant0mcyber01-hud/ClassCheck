@@ -8,6 +8,9 @@ on:
       - "mobile/**"
       - ".github/workflows/build-android.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build ClassCheck Android APK
@@ -47,9 +50,14 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_URL || 'https://lxfvgyicmaxsbaggwynm.supabase.co' }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY != '' && secrets.SUPABASE_ANON_KEY || 'sb_publishable_UsUqKS7unJQOPI2Qm1gg9g_uc3QzIsz' }}
         run: |
+          VER=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
+          APP_VERSION=${VER%%+*}
+          APP_BUILD=${VER##*+}
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+            --dart-define=APP_VERSION="$APP_VERSION" \
+            --dart-define=APP_BUILD="$APP_BUILD"
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/ClassCheck.apk
 
       - name: Upload APK artifact
@@ -58,3 +66,11 @@ jobs:
           name: classcheck-android-apk
           path: mobile/build/app/outputs/flutter-apk/ClassCheck.apk
           retention-days: 30
+
+      - name: Publish latest APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: ClassCheck Android APK (Latest)
+          make_latest: true
+          files: mobile/build/app/outputs/flutter-apk/ClassCheck.apk

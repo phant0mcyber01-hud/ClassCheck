@@ -40,6 +40,7 @@ export default function StaffPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [editUser, setEditUser] = useState<Profile | null>(null);
   const [resetUser, setResetUser] = useState<Profile | null>(null);
+  const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -78,6 +79,23 @@ export default function StaffPage() {
       await load();
     } catch (e) {
       setError(humanError(e));
+    }
+  }
+
+  async function changeRole(u: Profile, nextRole: Role) {
+    if (nextRole === u.role) return;
+    setError(null);
+    setMessage(null);
+    setRoleBusyId(u.id);
+    try {
+      await invokeAdminUsers({ action: "set_role", user_id: u.id, role: nextRole });
+      const label = nextRole === "developer" ? "Разработчик" : nextRole === "admin" ? "Завуч" : "Учитель";
+      setMessage(`Роль для ${u.full_name} изменена на «${label}»`);
+      await load();
+    } catch (e) {
+      setError(humanError(e));
+    } finally {
+      setRoleBusyId(null);
     }
   }
 
@@ -186,8 +204,21 @@ export default function StaffPage() {
                 </span>
               </div>
 
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <RoleBadge role={u.role} />
+                {u.id !== me!.id && (me?.role === "developer" || u.role !== "developer") && (
+                  <select
+                    aria-label={`Назначить роль для ${u.full_name}`}
+                    className="px-2 py-1 text-xs"
+                    value={u.role}
+                    disabled={roleBusyId === u.id}
+                    onChange={(e) => changeRole(u, e.target.value as Role)}
+                  >
+                    <option value="teacher">Учитель</option>
+                    <option value="admin">Завуч</option>
+                    {me?.role === "developer" && <option value="developer">Разработчик</option>}
+                  </select>
+                )}
               </div>
 
               <div className="actions pt-1">
@@ -252,7 +283,24 @@ export default function StaffPage() {
                     )}
                   </td>
                   <td>
-                    <RoleBadge role={u.role} />
+                    <div className="flex items-center gap-2">
+                      {u.id !== me!.id && (me?.role === "developer" || u.role !== "developer") ? (
+                        <select
+                          aria-label={`Назначить роль для ${u.full_name}`}
+                          className="px-2 py-1 text-xs font-medium"
+                          value={u.role}
+                          disabled={roleBusyId === u.id}
+                          onChange={(e) => changeRole(u, e.target.value as Role)}
+                        >
+                          <option value="teacher">Учитель</option>
+                          <option value="admin">Завуч</option>
+                          {me?.role === "developer" && <option value="developer">Разработчик</option>}
+                        </select>
+                      ) : (
+                        <RoleBadge role={u.role} />
+                      )}
+                      {roleBusyId === u.id && <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />}
+                    </div>
                   </td>
                   <td>
                     <span className={`badge ${u.is_active ? "ok" : "err"}`}>
