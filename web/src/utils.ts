@@ -232,3 +232,22 @@ export function humanError(e: unknown): string {
   for (const [k, v] of Object.entries(ERRORS)) if (msg.includes(k)) return v;
   return msg;
 }
+
+/** Определяет встроенный браузер мессенджера на iPhone/iPad (Telegram, WhatsApp и др.), где iOS ограничивает Face ID и PWA */
+export function detectIosInAppBrowser(
+  ua: string = typeof navigator !== "undefined" ? navigator.userAgent : "",
+  isStandalone: boolean = typeof window !== "undefined" &&
+    ((window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      window.matchMedia?.("(display-mode: standalone)")?.matches === true),
+): string | null {
+  if (isStandalone || !/iPhone|iPad|iPod/i.test(ua)) return null;
+  if (/Telegram|TGWebApp/i.test(ua)) return "Telegram";
+  if (/WhatsApp/i.test(ua)) return "WhatsApp";
+  if (/Instagram/i.test(ua)) return "Instagram";
+  if (/FBAN|FBAV|Messenger/i.test(ua)) return "Facebook";
+  if (/VKClient|\bVK\b/i.test(ua)) return "ВКонтакте";
+  if (/AppleWebKit/i.test(ua) && !/Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua)) {
+    return "встроенный браузер";
+  }
+  return null;
+}

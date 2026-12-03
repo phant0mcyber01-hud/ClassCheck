@@ -31,5 +31,8 @@ mobile/lib/env.g.dart
 supabase/.temp/
 supabase/.branches/
 
+# Netlify
+.netlify/
+
 # Local presentation exports
 telegram_presentation/

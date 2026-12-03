@@ -4,12 +4,14 @@ import { AlertCircle, KeyRound, Loader2, Lock, LogIn, Mail, ShieldCheck } from "
 import { cn, useDesignVariant } from "../components/ui";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
-import { humanError, maskEmail } from "../utils";
+import { humanError, maskEmail, detectIosInAppBrowser } from "../utils";
 
 const PENDING_LOGIN_ERRORS_KEY = "classcheck_pending_login_errors";
 
 export default function LoginPage() {
   const { variant } = useDesignVariant();
+  const iosInApp = detectIosInAppBrowser();
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +125,27 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-4">
+          {iosInApp && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-100">
+              <div className="font-semibold">Вы открыли ссылку внутри {iosInApp} на iPhone</div>
+              <p className="mt-1 opacity-90">
+                Для работы Face ID, паролей iCloud и установки на экран откройте эту ссылку в <strong>Safari</strong>.
+              </p>
+              <button
+                type="button"
+                className="secondary sm mt-2"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(window.location.href).then(() => {
+                    setCopiedUrl(true);
+                    setTimeout(() => setCopiedUrl(false), 2000);
+                  });
+                }}
+              >
+                {copiedUrl ? "Ссылка скопирована — вставьте в Safari" : "Скопировать ссылку для Safari"}
+              </button>
+            </div>
+          )}
+
           <label htmlFor="login-email">
             Email
             <div className="relative">

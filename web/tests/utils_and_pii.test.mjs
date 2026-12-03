@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   dayKeyInTz,
   daysBetween,
+  detectIosInAppBrowser,
   formatDateTime,
   formatMinutes,
   formatTime,
@@ -92,4 +93,21 @@ test("санитизация текста, маршрутов и метадан�
   assert.equal(cleanMeta.platform, "iPhone (iOS)");
   assert.equal(cleanMeta.detail, "Failed for z***h@school.ru");
   assert.match(humanError("FORBIDDEN_DEVELOPER_ROLE"), /разработчик/);
+});
+
+test("определение встроенного браузера мессенджеров на iPhone/iPad (Telegram/WhatsApp)", () => {
+  const iosSafari =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+  const iosTelegram =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22A3354 Telegram/11.2";
+  const iosGenericWebView =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22A3354";
+  const androidChrome =
+    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36";
+
+  assert.equal(detectIosInAppBrowser(iosSafari, false), null);
+  assert.equal(detectIosInAppBrowser(iosTelegram, false), "Telegram");
+  assert.equal(detectIosInAppBrowser(iosGenericWebView, false), "встроенный браузер");
+  assert.equal(detectIosInAppBrowser(iosGenericWebView, true), null);
+  assert.equal(detectIosInAppBrowser(androidChrome, false), null);
 });

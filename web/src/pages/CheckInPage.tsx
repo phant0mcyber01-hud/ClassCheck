@@ -21,7 +21,7 @@ import { PageTransition } from "../components/ui";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
 import type { EventType } from "../types";
-import { formatTime, humanError } from "../utils";
+import { detectIosInAppBrowser, formatTime, humanError } from "../utils";
 
 interface TodayState {
   last_event: EventType | null;
@@ -241,6 +241,7 @@ export default function CheckInPage() {
   const s = school!;
   const tz = s.timezone;
   const platform = detectPlatform();
+  const iosInApp = detectIosInAppBrowser();
   const authMethod = authMethodLabel(platform);
   const credStorageKey = `classcheck_bio_cred_${profile!.id}`;
 
@@ -462,6 +463,16 @@ export default function CheckInPage() {
           <div className="error flex items-center gap-2.5">
             <WifiOff className="h-5 w-5 shrink-0" />
             <span>Отметка невозможна: отсутствует подключение к сети</span>
+          </div>
+        )}
+
+        {iosInApp && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-100">
+            <div className="font-semibold">Вы открыли страницу внутри {iosInApp}</div>
+            <p className="mt-1 opacity-90">
+              На iPhone Face ID, GPS и кнопка «На экран Домой» стабильно работают только в <strong>Safari</strong>.
+              Нажмите значок браузера в углу экрана или скопируйте ссылку и откройте её в Safari.
+            </p>
           </div>
         )}
 
