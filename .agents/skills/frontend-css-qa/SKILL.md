@@ -16,6 +16,7 @@ Distilled from `anthropics/skills` (`frontend-design`), `vercel-labs/agent-skill
 - **NEVER wrap the whole element in `:where(input[type="email"])` or `:where(button.primary)` in Tailwind v3** — specificity `(0,0,0)` LOSES to Tailwind Preflight's own `input { padding: 0; font-size: 100% }` and `button { background-color: transparent; background-image: none }` `(0,0,1)`, collapsing input padding/height and stripping button fills!
 - **ALWAYS keep the element selector outside `:where(...)` — `input:where([type="text"], [type="email"], ...)` and `button:where(.primary)`:**
   - Specificity is exactly **`(0,0,1)`**: it **beats** Tailwind Preflight (`(0,0,1)` earlier in cascade) AND **yields** cleanly to every Tailwind utility (`.pl-10`, `.pr-11`, `.py-2.5`, `.bg-blue-50` at `(0,1,0)`)!
+  - Wrap base pseudo-classes in `:where(...)` too (`button:where(:hover:not(:disabled))`) so base `:hover` stays `(0,0,1)` and never overrides variant backgrounds like `button:where(.primary)` on hover!
 - **Include EVERY input type** used in the app inside base styling: `text`, `email`, `password`, `number`, `search`, `url`, `tel`, `date`, `month`, `time`, `datetime-local`, `select`, `textarea`.
 - **Never reference undefined component classes** (e.g. `.secondary` or `.ghost`) in JSX — either define them explicitly inside `@layer components` with `button:where(.secondary)` or compose pure Tailwind utility classes.
 

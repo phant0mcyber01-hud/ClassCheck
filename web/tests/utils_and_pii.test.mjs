@@ -118,6 +118,7 @@ test("CSS специфичность: базовые стили input/button и�
   assert.match(css, /input:where\(\s*\[type="text"\][\s\S]*\[type="email"\][\s\S]*\[type="password"\][\s\S]*\[type="url"\]/);
   assert.match(css, /button:where\(\.primary\)/);
   assert.match(css, /button:where\(\.secondary\)/);
+  assert.match(css, /button:where\(:hover:not\(:disabled\)\)/);
   assert.doesNotMatch(css, /:where\(\s*input\[type=/);
   assert.match(css, /font-size:\s*16px/);
   assert.match(css, /prefers-reduced-motion/);

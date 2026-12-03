@@ -166,15 +166,15 @@
     outline-offset: 2px;
   }
 
-  button:hover:not(:disabled) {
+  button:where(:hover:not(:disabled)) {
     background: var(--surface-2);
   }
 
-  button:active:not(:disabled) {
+  button:where(:active:not(:disabled)) {
     transform: translateY(0.5px);
   }
 
-  button:disabled {
+  button:where(:disabled) {
     opacity: 0.55;
     cursor: not-allowed;
   }
@@ -384,6 +384,7 @@
   }
 
   button:where(.primary):hover:not(:disabled) {
+    background: linear-gradient(135deg, var(--primary), var(--primary-hover));
     filter: brightness(1.06);
     box-shadow: 0 4px 12px var(--primary-soft);
   }
