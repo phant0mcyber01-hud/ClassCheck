@@ -162,7 +162,27 @@ const SENSITIVE_META_KEYS = new Set([
   "client_lng",
   "rawid",
   "credential",
+  "credential_id",
+  "signature",
+  "attestation",
+  "attestation_object",
+  "authenticator_data",
+  "client_data_json",
+  "public_key_spki",
+  "challenge",
 ]);
+
+/**
+ * Защита выгрузки в CSV / Excel от инъекции формул (CWE-1236: =, +, -, @, TAB, CR).
+ */
+export function sanitizeSpreadsheetCell(value: string | null | undefined): string {
+  const s = String(value ?? "");
+  if (!s) return "";
+  if (/^[\t\r\n ]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
+}
 
 export function sanitizeTelemetryText(text: string | null | undefined): string {
   if (!text) return "";
@@ -196,15 +216,23 @@ export function sanitizeTelemetryRoute(route: string | null | undefined): string
   return sanitizeTelemetryText(res).slice(0, 200);
 }
 
-export function sanitizeTelemetryMetadata(meta?: Record<string, unknown>): Record<string, unknown> {
-  if (!meta) return {};
+export function sanitizeTelemetryMetadata(meta?: Record<string, unknown>, depth = 0): Record<string, unknown> {
+  if (!meta || depth > 8) return {};
   const clean: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(meta)) {
     if (SENSITIVE_META_KEYS.has(key.toLowerCase())) continue;
     if (typeof val === "string") {
       clean[key] = sanitizeTelemetryText(val).slice(0, 1000);
-    } else if (val && typeof val === "object" && !Array.isArray(val)) {
-      clean[key] = sanitizeTelemetryMetadata(val as Record<string, unknown>);
+    } else if (Array.isArray(val)) {
+      clean[key] = val.slice(0, 50).map((item) => {
+        if (typeof item === "string") return sanitizeTelemetryText(item).slice(0, 1000);
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          return sanitizeTelemetryMetadata(item as Record<string, unknown>, depth + 1);
+        }
+        return item;
+      });
+    } else if (val && typeof val === "object") {
+      clean[key] = sanitizeTelemetryMetadata(val as Record<string, unknown>, depth + 1);
     } else {
       clean[key] = val;
     }
@@ -216,9 +244,15 @@ const ERRORS: Record<string, string> = {
   FORBIDDEN_DEVELOPER_ROLE: "Только разработчик может назначать или изменять роль разработчика",
   FORBIDDEN: "Недостаточно прав",
   REASON_REQUIRED: "Укажите причину правки",
+  REASON_TOO_LONG: "Причина правки слишком длинная (максимум 500 символов)",
   NOT_FOUND: "Запись не найдена",
   LOG_ANNULLED: "Запись уже аннулирована",
   CANNOT_DEMOTE_SELF: "Нельзя деактивировать себя или снять с себя роль завуча",
+  BIOMETRIC_DEVICE_BOUND: "К аккаунту привязан телефон: отметка возможна только с подтверждением Face ID / отпечатка",
+  INVALID_TIMEZONE: "Указан некорректный часовой пояс школы",
+  INVALID_SCHOOL_NAME: "Укажите корректное название школы",
+  INVALID_FULL_NAME: "ФИО сотрудника должно содержать от 1 до 120 символов",
+  INVALID_DATE_RANGE: "Выбран слишком большой или некорректный период (максимум 400 дней)",
   "Invalid login credentials": "Неверный email или пароль",
 };
 

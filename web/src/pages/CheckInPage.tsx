@@ -116,6 +116,9 @@ function translateRpcError(msg: string): string {
   }
   if (msg.includes("ALREADY_CHECKED_IN")) return "Приход уже отмечен";
   if (msg.includes("NOT_CHECKED_IN")) return "Сначала отметьте приход";
+  if (msg.includes("BIOMETRIC_DEVICE_BOUND")) {
+    return "К аккаунту привязан телефон: отметка возможна только с подтверждением Face ID / отпечатка";
+  }
   if (msg.includes("USER_INACTIVE")) return "Учётная запись деактивирована";
   if (msg.includes("SCHOOL_NOT_SET")) return "Учётная запись не привязана к школе";
   if (msg.includes("INVALID_COORDS")) return "Некорректные координаты. Повторите замер";

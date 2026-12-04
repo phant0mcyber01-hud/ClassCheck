@@ -34,6 +34,10 @@ const migration7 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261204000002_webauthn_biometrics.sql"),
   "utf8",
 );
+const migration8 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261204000003_security_audit_fixes.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
@@ -66,6 +70,7 @@ async function createDb() {
   await db.exec(migration5);
   await db.exec(migration6);
   await db.exec(migration7);
+  await db.exec(migration8);
 
   await db.exec(`
     insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
@@ -533,4 +538,73 @@ test("WebAuthn user_biometrics, challenges, RLS и register_verified_attendance"
   assert.equal(verifiedRes.rows[0].event_type, "check_in");
   assert.equal(verifiedRes.rows[0].biometric_verified, true);
   assert.equal(verifiedRes.rows[0].credential_id, "cred-t1");
+});
+
+test("security audit: уникальность устройства, запрет обхода через register_attendance, валидация timezone/ФИО/периода", async () => {
+  const { db, as } = await createDb();
+
+  await db.exec(`
+    insert into public.user_biometrics (user_id, school_id, credential_id, public_key_spki, public_key_alg, device_label, rp_id)
+    values ('${TEACHER_1}', '${SCHOOL_1}', 'cred-unique-1', 'spki-1', -7, 'iPhone (iOS)', 'phant0mcyber01-hud.github.io');
+  `);
+
+  // 1. Попытка привязать второй телефон к тому же учителю блокируется уникальным индексом БД (защита от TOCTOU)
+  await assert.rejects(
+    db.exec(`
+      insert into public.user_biometrics (user_id, school_id, credential_id, public_key_spki, public_key_alg, device_label, rp_id)
+      values ('${TEACHER_1}', '${SCHOOL_1}', 'cred-unique-2', 'spki-2', -7, 'Android', 'phant0mcyber01-hud.github.io');
+    `),
+    /duplicate key value|unique/i,
+  );
+
+  // 2. Попытка обойти привязанный WebAuthn-ключ прямым вызовом старого register_attendance блокируется
+  await assert.rejects(
+    as(TEACHER_1, "select * from register_attendance('check_in', 55.751244, 37.618423, false)"),
+    /BIOMETRIC_DEVICE_BOUND/,
+  );
+
+  // 3. Невалидный часовой пояс или пустое имя школы отклоняются триггером (защита от поломки всех RPC школы)
+  await assert.rejects(
+    as(ADMIN_1, `update schools set timezone = 'Not/A_Real_Timezone' where id = '${SCHOOL_1}'`),
+    /INVALID_TIMEZONE/,
+  );
+  await assert.rejects(
+    as(ADMIN_1, `update schools set name = '   ' where id = '${SCHOOL_1}'`),
+    /INVALID_SCHOOL_NAME/,
+  );
+
+  // Валидный часовой пояс сохраняется без ошибок
+  await as(ADMIN_1, `update schools set timezone = 'Asia/Tashkent' where id = '${SCHOOL_1}'`);
+
+  // 4. Пустое ФИО сотрудника отклоняется
+  await assert.rejects(
+    as(ADMIN_1, `update users set full_name = '   ' where id = '${TEACHER_1}'`),
+    /INVALID_FULL_NAME/,
+  );
+
+  // 5. Слишком большой диапазон дат в get_timesheet (> 400 дней) и длинная причина правки (> 500 симв.) отклоняются
+  await assert.rejects(
+    as(ADMIN_1, "select * from get_timesheet('2024-01-01', '2026-12-31')"),
+    /INVALID_DATE_RANGE/,
+  );
+  await assert.rejects(
+    as(ADMIN_1, `select * from admin_create_log('${TEACHER_1}', 'check_in', '2026-11-16 08:30', '${"А".repeat(505)}')`),
+    /REASON_TOO_LONG/,
+  );
+
+  // 6. Криптографические поля WebAuthn вычищаются из телеметрии на сервере
+  await as(
+    TEACHER_1,
+    `select log_telemetry(
+      'warn',
+      'bio.debug',
+      'test',
+      'iPhone (iOS)',
+      'Safari',
+      '/checkin',
+      '{"signature":"sig1","attestation_object":"att1","challenge":"ch1","public_key_spki":"pk1","credential_id":"cr1","safe":"ok"}'::jsonb
+    )`,
+  );
+  const tel = await as(DEV_1, "select metadata from app_telemetry_logs where event_name = 'bio.debug'");
+  assert.deepEqual(tel.rows[0].metadata, { safe: "ok" });
 });

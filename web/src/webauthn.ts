@@ -133,28 +133,13 @@ export async function registerServerBiometric(): Promise<BiometricDevice> {
   }
 
   if (!cred) throw new Error("Не удалось создать биометрический ключ устройства");
-  const resp = cred.response as AuthenticatorAttestationResponse & {
-    getPublicKey?: () => ArrayBuffer | null;
-    getPublicKeyAlgorithm?: () => number;
-  };
-
-  let publicKeySpki = "";
-  let publicKeyAlg = -7;
-  if (typeof resp.getPublicKey === "function") {
-    const spkiBuf = resp.getPublicKey();
-    if (spkiBuf) publicKeySpki = toBase64Url(spkiBuf);
-  }
-  if (typeof resp.getPublicKeyAlgorithm === "function") {
-    publicKeyAlg = resp.getPublicKeyAlgorithm();
-  }
+  const resp = cred.response as AuthenticatorAttestationResponse;
 
   const verifyRes = await invokePasskey<{ ok: true; device: BiometricDevice }>({
     action: "register_verify",
     credential_id: toBase64Url(cred.rawId),
     client_data_json: toBase64Url(resp.clientDataJSON),
     attestation_object: toBase64Url(resp.attestationObject),
-    public_key_spki: publicKeySpki,
-    public_key_alg: publicKeyAlg,
     device_label: detectPlatform(),
   });
 

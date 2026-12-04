@@ -314,6 +314,9 @@ class AttendanceService {
     }
     if (m.contains('ALREADY_CHECKED_IN')) return 'Приход уже отмечен';
     if (m.contains('NOT_CHECKED_IN')) return 'Сначала отметьте приход';
+    if (m.contains('BIOMETRIC_DEVICE_BOUND')) {
+      return 'К вашему аккаунту привязан веб-ключ WebAuthn. Отмечайтесь через браузер (Safari / Chrome) или попросите завуча сбросить привязку';
+    }
     if (m.contains('USER_INACTIVE')) return 'Учётная запись деактивирована';
     if (m.contains('SCHOOL_NOT_SET')) return 'Учётная запись не привязана к школе';
     if (m.contains('INVALID_COORDS')) return 'Некорректные координаты. Повторите замер';

@@ -51,7 +51,7 @@ export function StaffImportModal({
   const [sourceTab, setSourceTab] = useState<"file" | "paste" | "sheets">("file");
   const [defaultDomain, setDefaultDomain] = useState("school.local");
   const [useSharedPassword, setUseSharedPassword] = useState(false);
-  const [sharedPassword, setSharedPassword] = useState("School2026!");
+  const [sharedPassword, setSharedPassword] = useState(() => generateTempPassword(12));
   const [pasteText, setPasteText] = useState("");
   const [sheetUrl, setSheetUrl] = useState("");
 
@@ -81,6 +81,10 @@ export function StaffImportModal({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Файл слишком большой (максимум 10 МБ)");
+      return;
+    }
     setParsing(true);
     setError(null);
     try {

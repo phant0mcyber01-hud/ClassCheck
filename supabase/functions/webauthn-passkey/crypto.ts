@@ -1,6 +1,10 @@
 // Чистые криптографические утилиты WebAuthn (Web Crypto API) без сторонних зависимостей.
 // Совместимы с Deno Edge Runtime и Node.js 24 для модульного тестирования.
 
+const MAX_BASE64URL_LEN = 16_384;
+const MAX_CBOR_DEPTH = 6;
+const MAX_CBOR_COLLECTION_LEN = 64;
+
 export function bytesToBase64Url(bytes: Uint8Array): string {
   let bin = "";
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -8,7 +12,17 @@ export function bytesToBase64Url(bytes: Uint8Array): string {
 }
 
 export function base64UrlToBytes(input: string): Uint8Array {
-  const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
+  if (typeof input !== "string" || input.length === 0 || input.length > MAX_BASE64URL_LEN) {
+    throw new Error("INVALID_BASE64URL_LENGTH");
+  }
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(input)) {
+    throw new Error("INVALID_BASE64URL_CHARS");
+  }
+  const stripped = input.replace(/=+$/, "");
+  if (stripped.length % 4 === 1) {
+    throw new Error("INVALID_BASE64URL_PADDING");
+  }
+  const normalized = stripped.replace(/-/g, "+").replace(/_/g, "/");
   const pad = normalized.length % 4 === 0 ? "" : "=".repeat(4 - (normalized.length % 4));
   const bin = atob(normalized + pad);
   const out = new Uint8Array(bin.length);
@@ -51,46 +65,99 @@ export function parseAuthenticatorData(authData: Uint8Array): ParsedAuthData {
 }
 
 /**
- * Конвертирует ASN.1 DER подпись ECDSA (WebAuthn) в raw IEEE P1363 (64 байта r||s) для Web Crypto.
+ * Строго конвертирует ASN.1 DER подпись ECDSA P-256 (WebAuthn) в raw IEEE P1363 (64 байта r||s).
+ * Отклоняет обрезанные буферы, лишние хвостовые байты и некорректные INTEGER.
  */
 export function derToP1363(der: Uint8Array): Uint8Array {
-  if (der.length === 64) return der;
+  if (der.length === 64) {
+    // Raw P1363: убеждаемся, что r и s не нулевые
+    const rZero = der.subarray(0, 32).every((b) => b === 0);
+    const sZero = der.subarray(32, 64).every((b) => b === 0);
+    if (rZero || sZero) throw new Error("INVALID_RAW_SIGNATURE_ZERO");
+    return der;
+  }
+
+  if (der.length < 8 || der.length > 72) {
+    throw new Error("INVALID_DER_LENGTH");
+  }
+
   let offset = 0;
   if (der[offset++] !== 0x30) throw new Error("INVALID_DER_SEQUENCE");
 
   let seqLen = der[offset++];
   if (seqLen & 0x80) {
     const numBytes = seqLen & 0x7f;
-    seqLen = 0;
-    for (let i = 0; i < numBytes; i++) seqLen = (seqLen << 8) | der[offset++];
+    if (numBytes !== 1 || offset >= der.length) {
+      throw new Error("INVALID_DER_SEQUENCE_LENGTH");
+    }
+    seqLen = der[offset++];
+    if (seqLen < 128) {
+      throw new Error("NON_CANONICAL_DER_LENGTH");
+    }
+  }
+
+  if (offset + seqLen !== der.length) {
+    throw new Error("DER_TRAILING_OR_TRUNCATED_BYTES");
   }
 
   const readInt32 = (): Uint8Array => {
-    if (der[offset++] !== 0x02) throw new Error("INVALID_DER_INTEGER");
+    if (offset + 2 > der.length || der[offset++] !== 0x02) {
+      throw new Error("INVALID_DER_INTEGER");
+    }
     const len = der[offset++];
-    const slice = der.slice(offset, offset + len);
+    if (len < 1 || len > 33 || offset + len > der.length) {
+      throw new Error("INVALID_DER_INTEGER_LENGTH");
+    }
+    const slice = der.subarray(offset, offset + len);
     offset += len;
+
+    // Запрет отрицательных чисел и лишних ведущих нулей в DER INTEGER
+    if ((slice[0] & 0x80) !== 0) {
+      throw new Error("NEGATIVE_DER_INTEGER");
+    }
+    if (slice.length > 1 && slice[0] === 0x00 && (slice[1] & 0x80) === 0) {
+      throw new Error("NON_CANONICAL_DER_INTEGER");
+    }
+
+    let body = slice;
+    if (body.length === 33) {
+      if (body[0] !== 0x00) throw new Error("OVERSIZED_DER_INTEGER");
+      body = body.subarray(1);
+    }
+
     const out = new Uint8Array(32);
-    if (slice.length > 32) {
-      // Убираем ведущий нулевой байт знака
-      const trimmed = slice.slice(slice.length - 32);
-      out.set(trimmed, 0);
-    } else {
-      out.set(slice, 32 - slice.length);
+    out.set(body, 32 - body.length);
+    if (out.every((b) => b === 0)) {
+      throw new Error("ZERO_DER_INTEGER");
     }
     return out;
   };
 
   const r = readInt32();
   const s = readInt32();
+  if (offset !== der.length) {
+    throw new Error("DER_EXTRA_ELEMENTS");
+  }
+
   const res = new Uint8Array(64);
   res.set(r, 0);
   res.set(s, 32);
   return res;
 }
 
-// Минимальный CBOR-декодер для резервного разбора attestationObject (если браузер не поддерживает getPublicKey())
-function decodeCbor(buf: Uint8Array, start = 0): { value: unknown; next: number } {
+// Безопасный CBOR-декодер с контролем границ и глубины вложенности для разбора attestationObject
+export function decodeCbor(
+  buf: Uint8Array,
+  start = 0,
+  depth = 0,
+): { value: unknown; next: number } {
+  if (depth > MAX_CBOR_DEPTH) {
+    throw new Error("CBOR_MAX_DEPTH_EXCEEDED");
+  }
+  if (start < 0 || start >= buf.length) {
+    throw new Error("CBOR_UNEXPECTED_EOF");
+  }
+
   let offset = start;
   const initial = buf[offset++];
   const major = initial >> 5;
@@ -98,13 +165,18 @@ function decodeCbor(buf: Uint8Array, start = 0): { value: unknown; next: number 
 
   const readUint = (bits: number): number => {
     if (bits < 24) return bits;
-    if (bits === 24) return buf[offset++];
+    if (bits === 24) {
+      if (offset + 1 > buf.length) throw new Error("CBOR_UNEXPECTED_EOF");
+      return buf[offset++];
+    }
     if (bits === 25) {
+      if (offset + 2 > buf.length) throw new Error("CBOR_UNEXPECTED_EOF");
       const v = (buf[offset] << 8) | buf[offset + 1];
       offset += 2;
       return v;
     }
     if (bits === 26) {
+      if (offset + 4 > buf.length) throw new Error("CBOR_UNEXPECTED_EOF");
       const view = new DataView(buf.buffer, buf.byteOffset + offset, 4);
       offset += 4;
       return view.getUint32(0, false);
@@ -116,19 +188,22 @@ function decodeCbor(buf: Uint8Array, start = 0): { value: unknown; next: number 
   if (major === 1) return { value: -1 - readUint(info), next: offset };
   if (major === 2) {
     const len = readUint(info);
+    if (offset + len > buf.length) throw new Error("CBOR_UNEXPECTED_EOF");
     const val = buf.slice(offset, offset + len);
     return { value: val, next: offset + len };
   }
   if (major === 3) {
     const len = readUint(info);
+    if (offset + len > buf.length) throw new Error("CBOR_UNEXPECTED_EOF");
     const val = new TextDecoder().decode(buf.slice(offset, offset + len));
     return { value: val, next: offset + len };
   }
   if (major === 4) {
     const len = readUint(info);
+    if (len > MAX_CBOR_COLLECTION_LEN) throw new Error("CBOR_COLLECTION_TOO_LARGE");
     const arr: unknown[] = [];
     for (let i = 0; i < len; i++) {
-      const item = decodeCbor(buf, offset);
+      const item = decodeCbor(buf, offset, depth + 1);
       arr.push(item.value);
       offset = item.next;
     }
@@ -136,10 +211,11 @@ function decodeCbor(buf: Uint8Array, start = 0): { value: unknown; next: number 
   }
   if (major === 5) {
     const len = readUint(info);
+    if (len > MAX_CBOR_COLLECTION_LEN) throw new Error("CBOR_COLLECTION_TOO_LARGE");
     const map = new Map<unknown, unknown>();
     for (let i = 0; i < len; i++) {
-      const k = decodeCbor(buf, offset);
-      const v = decodeCbor(buf, k.next);
+      const k = decodeCbor(buf, offset, depth + 1);
+      const v = decodeCbor(buf, k.next, depth + 1);
       map.set(k.value, v.value);
       offset = v.next;
     }
@@ -199,7 +275,10 @@ export function extractSpkiFromAttestation(attestationObjectBytes: Uint8Array): 
   authData: Uint8Array;
   credentialId: string;
 } {
-  const { value } = decodeCbor(attestationObjectBytes, 0);
+  if (attestationObjectBytes.length > 12_288) {
+    throw new Error("ATTESTATION_TOO_LARGE");
+  }
+  const { value } = decodeCbor(attestationObjectBytes, 0, 0);
   if (!(value instanceof Map)) throw new Error("INVALID_ATTESTATION_MAP");
   const authData = value.get("authData");
   if (!(authData instanceof Uint8Array)) throw new Error("MISSING_AUTH_DATA");
@@ -211,12 +290,15 @@ export function extractSpkiFromAttestation(attestationObjectBytes: Uint8Array): 
 
   const view = new DataView(authData.buffer, authData.byteOffset, authData.byteLength);
   const credLen = view.getUint16(53, false);
+  if (credLen < 16 || credLen > 1024) {
+    throw new Error("INVALID_CREDENTIAL_ID_LENGTH");
+  }
   const credStart = 55;
   const credEnd = credStart + credLen;
   if (authData.length <= credEnd) throw new Error("TRUNCATED_CREDENTIAL_DATA");
 
   const credBytes = authData.slice(credStart, credEnd);
-  const { value: coseMap } = decodeCbor(authData, credEnd);
+  const { value: coseMap } = decodeCbor(authData, credEnd, 0);
   if (!(coseMap instanceof Map)) throw new Error("INVALID_COSE_KEY");
 
   const kty = coseMap.get(1);
@@ -224,9 +306,10 @@ export function extractSpkiFromAttestation(attestationObjectBytes: Uint8Array): 
 
   let spki: Uint8Array;
   if (kty === 2 && alg === -7) {
+    const crv = coseMap.get(-1);
     const x = coseMap.get(-2);
     const y = coseMap.get(-3);
-    if (!(x instanceof Uint8Array) || !(y instanceof Uint8Array) || x.length !== 32 || y.length !== 32) {
+    if (crv !== 1 || !(x instanceof Uint8Array) || !(y instanceof Uint8Array) || x.length !== 32 || y.length !== 32) {
       throw new Error("INVALID_EC_COORDINATES");
     }
     spki = new Uint8Array(EC_P256_SPKI_PREFIX.length + 65);
@@ -237,7 +320,7 @@ export function extractSpkiFromAttestation(attestationObjectBytes: Uint8Array): 
   } else if (kty === 3 && alg === -257) {
     const n = coseMap.get(-1);
     const e = coseMap.get(-2);
-    if (!(n instanceof Uint8Array) || !(e instanceof Uint8Array)) {
+    if (!(n instanceof Uint8Array) || !(e instanceof Uint8Array) || n.length < 256 || n.length > 512 || e.length < 1 || e.length > 8) {
       throw new Error("INVALID_RSA_KEY");
     }
     const rsaPub = derWrap(0x30, derInt(n), derInt(e));
@@ -253,6 +336,29 @@ export function extractSpkiFromAttestation(attestationObjectBytes: Uint8Array): 
     authData,
     credentialId: bytesToBase64Url(credBytes),
   };
+}
+
+export async function validateImportableSpki(spkiBase64Url: string, alg: number): Promise<void> {
+  const spkiBytes = base64UrlToBytes(spkiBase64Url);
+  if (alg === -7) {
+    await crypto.subtle.importKey(
+      "spki",
+      spkiBytes as BufferSource,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"],
+    );
+  } else if (alg === -257) {
+    await crypto.subtle.importKey(
+      "spki",
+      spkiBytes as BufferSource,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+  } else {
+    throw new Error(`UNSUPPORTED_ALG_${alg}`);
+  }
 }
 
 export async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
@@ -273,7 +379,7 @@ export interface VerifyAssertionParams {
 
 export async function verifyAssertionSignature(params: VerifyAssertionParams): Promise<{ newSignCount: number }> {
   const clientJsonText = new TextDecoder().decode(params.clientDataJSON);
-  let clientData: { type?: string; challenge?: string; origin?: string };
+  let clientData: { type?: string; challenge?: string; origin?: string; crossOrigin?: boolean };
   try {
     clientData = JSON.parse(clientJsonText);
   } catch {
@@ -282,6 +388,9 @@ export async function verifyAssertionSignature(params: VerifyAssertionParams): P
 
   if (clientData.type !== "webauthn.get") {
     throw new Error("INVALID_CLIENT_DATA_TYPE");
+  }
+  if (clientData.crossOrigin === true) {
+    throw new Error("CROSS_ORIGIN_ASSERTION_FORBIDDEN");
   }
   if (clientData.challenge !== params.expectedChallenge) {
     throw new Error("CHALLENGE_MISMATCH");
@@ -317,9 +426,11 @@ export async function verifyAssertionSignature(params: VerifyAssertionParams): P
     throw new Error("USER_NOT_VERIFIED");
   }
 
-  // Passkey на Apple/Google часто всегда передаёт signCount=0, поэтому блокируем только явный откат ненулевого счётчика
-  if (parsedAuth.signCount > 0 && params.prevSignCount > 0 && parsedAuth.signCount <= params.prevSignCount) {
-    throw new Error("SIGN_COUNT_ROLLBACK");
+  // Passkey на Apple/Google может всегда передавать signCount=0, поэтому блокируем любой откат ненулевого счётчика
+  if ((parsedAuth.signCount > 0 || params.prevSignCount > 0) && parsedAuth.signCount <= params.prevSignCount) {
+    if (parsedAuth.signCount !== 0 || params.prevSignCount > 0) {
+      throw new Error("SIGN_COUNT_ROLLBACK");
+    }
   }
 
   const clientDataHash = await sha256(params.clientDataJSON);

@@ -17,7 +17,7 @@ import { HistoryModal, LogEditModal, type EditModalMode } from "../components/Lo
 import { Avatar, PageTransition, cn, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
 import type { AttendanceLog, Profile, TimesheetRow } from "../types";
-import { dayKeyInTz, daysBetween, formatMinutes, formatTime, humanError, monthBounds, todayInTz } from "../utils";
+import { dayKeyInTz, daysBetween, formatMinutes, formatTime, humanError, monthBounds, sanitizeSpreadsheetCell, todayInTz } from "../utils";
 
 export default function TimesheetPage() {
   const { school } = useAuth();
@@ -136,7 +136,7 @@ export default function TimesheetPage() {
 
       // Лист 1: Сводная матрица по дням
       const ws = wb.addWorksheet("Сводный табель");
-      ws.addRow([`${school!.name} — Табель учёта рабочего времени (${from} — ${to})`]);
+      ws.addRow([sanitizeSpreadsheetCell(`${school!.name} — Табель учёта рабочего времени (${from} — ${to})`)]);
       ws.getRow(1).font = { bold: true, size: 13 };
       ws.addRow([]);
 
@@ -159,7 +159,7 @@ export default function TimesheetPage() {
           return formatMinutes(r.worked_minutes) + (r.has_manual ? " *" : "");
         });
         ws.addRow([
-          u.full_name,
+          sanitizeSpreadsheetCell(u.full_name),
           ...cells,
           workedDays,
           formatMinutes(totalMin),
@@ -179,7 +179,7 @@ export default function TimesheetPage() {
       h2.font = { bold: true };
       for (const r of rows) {
         ws2.addRow([
-          r.full_name,
+          sanitizeSpreadsheetCell(r.full_name),
           String(r.work_date).slice(0, 10).split("-").reverse().join("."),
           formatTime(r.first_in, tz),
           formatTime(r.last_out, tz),
@@ -205,17 +205,18 @@ export default function TimesheetPage() {
     const sep = ";";
     const lines = [
       ["Сотрудник", "Дата", "Первый приход", "Последний уход", "Отработано (ч:м)", "Минут", "Ручная правка"].join(sep),
-      ...rows.map((r) =>
-        [
-          `"${r.full_name.replace(/"/g, '""')}"`,
+      ...rows.map((r) => {
+        const safeName = sanitizeSpreadsheetCell(r.full_name).replace(/"/g, '""');
+        return [
+          `"${safeName}"`,
           String(r.work_date).slice(0, 10),
           formatTime(r.first_in, tz),
           formatTime(r.last_out, tz),
           formatMinutes(r.worked_minutes),
           r.worked_minutes,
           r.has_manual ? "Да" : "Нет",
-        ].join(sep),
-      ),
+        ].join(sep);
+      }),
     ];
     downloadBlob(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }), `tabel_${from}_${to}.csv`);
   }

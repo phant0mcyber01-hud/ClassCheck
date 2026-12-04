@@ -1,5 +1,17 @@
 import type { Role } from "./types";
 
+const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_UNCOMPRESSED_XML_CHARS = 5 * 1024 * 1024;
+
+function sanitizeSpreadsheetCell(value: string | null | undefined): string {
+  const s = String(value ?? "");
+  if (!s) return "";
+  if (/^[\t\r\n ]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
+}
+
 export interface ImportedStaffDraft {
   full_name: string;
   email: string;
@@ -287,6 +299,9 @@ export async function parseDocxBuffer(
   buffer: ArrayBuffer | Uint8Array,
   options: { defaultDomain?: string; sharedPassword?: string } = {},
 ): Promise<ImportedStaffDraft[]> {
+  if (buffer.byteLength > MAX_IMPORT_FILE_BYTES) {
+    throw new Error("Файл слишком большой (максимум 10 МБ)");
+  }
   const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(buffer);
   const docFile = zip.file("word/document.xml");
@@ -294,6 +309,9 @@ export async function parseDocxBuffer(
     throw new Error("Неверный файл Word (.docx): отсутствует word/document.xml");
   }
   const xml = await docFile.async("string");
+  if (xml.length > MAX_UNCOMPRESSED_XML_CHARS) {
+    throw new Error("Документ Word слишком объёмный для импорта");
+  }
   const rows = extractRowsFromDocxXml(xml);
   return parseTableRows(rows, options);
 }
@@ -321,6 +339,9 @@ export async function parseXlsxBuffer(
   buffer: ArrayBuffer | Uint8Array,
   options: { defaultDomain?: string; sharedPassword?: string } = {},
 ): Promise<ImportedStaffDraft[]> {
+  if (buffer.byteLength > MAX_IMPORT_FILE_BYTES) {
+    throw new Error("Файл слишком большой (максимум 10 МБ)");
+  }
   const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer as ArrayBuffer);
@@ -329,6 +350,7 @@ export async function parseXlsxBuffer(
 
   const rows: string[][] = [];
   ws.eachRow({ includeEmpty: false }, (row) => {
+    if (rows.length >= 500) return;
     const vals = row.values as unknown[];
     const cells = vals.slice(1).map(cellValueToString);
     if (cells.some(Boolean)) rows.push(cells);
@@ -369,7 +391,7 @@ export async function exportCredentialsXlsx(
   const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Учётные данные");
-  ws.addRow([`${schoolName} — Логины и временные пароли сотрудников`]).font = { bold: true, size: 13 };
+  ws.addRow([sanitizeSpreadsheetCell(`${schoolName} — Логины и временные пароли сотрудников`)]).font = { bold: true, size: 13 };
   ws.addRow(["Передайте каждому сотруднику лично. После входа рекомендуется сохранить пароль в Face ID / менеджер паролей."]);
   ws.addRow([]);
   const h = ws.addRow(["ФИО", "Email (логин)", "Временный пароль", "Роль"]);
@@ -378,7 +400,12 @@ export async function exportCredentialsXlsx(
     c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
   });
   for (const u of items) {
-    ws.addRow([u.full_name, u.email, u.password, u.role === "admin" ? "Завуч" : "Учитель"]);
+    ws.addRow([
+      sanitizeSpreadsheetCell(u.full_name),
+      sanitizeSpreadsheetCell(u.email),
+      sanitizeSpreadsheetCell(u.password),
+      u.role === "admin" ? "Завуч" : "Учитель",
+    ]);
   }
   ws.columns = [{ width: 34 }, { width: 30 }, { width: 20 }, { width: 16 }];
 

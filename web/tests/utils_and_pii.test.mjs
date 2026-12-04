@@ -12,6 +12,7 @@ import {
   maskEmail,
   maskFullName,
   monthBounds,
+  sanitizeSpreadsheetCell,
   sanitizeTelemetryMetadata,
   sanitizeTelemetryRoute,
   sanitizeTelemetryText,
@@ -122,4 +123,31 @@ test("CSS специфичность: базовые стили input/button и�
   assert.doesNotMatch(css, /:where\(\s*input\[type=/);
   assert.match(css, /font-size:\s*16px/);
   assert.match(css, /prefers-reduced-motion/);
+});
+
+test("защита CSV/Excel от инъекции формул и очистка WebAuthn-полей в телеметрии", () => {
+  assert.equal(sanitizeSpreadsheetCell("=CMD|' /C calc'!A0"), "'=CMD|' /C calc'!A0");
+  assert.equal(sanitizeSpreadsheetCell("+SUM(A1:A5)"), "'+SUM(A1:A5)");
+  assert.equal(sanitizeSpreadsheetCell("-2+3"), "'-2+3");
+  assert.equal(sanitizeSpreadsheetCell("@IMPORTXML()"), "'@IMPORTXML()");
+  assert.equal(sanitizeSpreadsheetCell("  =HYPERLINK(\"http://x\")"), "'  =HYPERLINK(\"http://x\")");
+  assert.equal(sanitizeSpreadsheetCell("Иванова Мария Петровна"), "Иванова Мария Петровна");
+  assert.equal(sanitizeSpreadsheetCell("ivanova@school.local"), "ivanova@school.local");
+
+  const scrubbed = sanitizeTelemetryMetadata({
+    signature: "sig-bytes",
+    attestation_object: "att-bytes",
+    authenticator_data: "auth-bytes",
+    client_data_json: "client-json",
+    public_key_spki: "spki-key",
+    challenge: "chal-token",
+    credential_id: "cred-123",
+    items: ["user@school.ru", { token: "hidden", ok: true }],
+  });
+  assert.equal("signature" in scrubbed, false);
+  assert.equal("attestation_object" in scrubbed, false);
+  assert.equal("public_key_spki" in scrubbed, false);
+  assert.equal("challenge" in scrubbed, false);
+  assert.equal("credential_id" in scrubbed, false);
+  assert.deepEqual(scrubbed.items, ["u***r@school.ru", { ok: true }]);
 });
