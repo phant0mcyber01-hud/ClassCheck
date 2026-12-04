@@ -10,8 +10,11 @@ import {
   KeyRound,
   Loader2,
   Mail,
+  RotateCcw,
   Search,
   Shield,
+  ShieldCheck,
+  Smartphone,
   Terminal,
   UserCheck,
   UserPlus,
@@ -23,8 +26,9 @@ import { useAuth } from "../auth";
 import { StaffImportModal } from "../components/StaffImportModal";
 import { Avatar, PageTransition, useScreenSize } from "../components/ui";
 import { supabase } from "../supabase";
-import type { Profile, Role } from "../types";
+import type { BiometricDevice, Profile, Role } from "../types";
 import { humanError, maskEmail } from "../utils";
+import { resetUserBiometricDevice } from "../webauthn";
 
 export default function StaffPage() {
   const { profile: me, school } = useAuth();
@@ -41,14 +45,34 @@ export default function StaffPage() {
   const [editUser, setEditUser] = useState<Profile | null>(null);
   const [resetUser, setResetUser] = useState<Profile | null>(null);
   const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
+  const [devicesByUser, setDevicesByUser] = useState<Record<string, BiometricDevice>>({});
+  const [bioBusyId, setBioBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase.from("users").select("*").order("full_name");
-    if (error) setError(humanError(error));
-    else {
+    const [usersRes, bioRes] = await Promise.all([
+      supabase.from("users").select("*").order("full_name"),
+      supabase
+        .from("user_biometrics")
+        .select("id, user_id, credential_id, device_label, rp_id, created_at, last_used_at")
+        .order("created_at", { ascending: false }),
+    ]);
+
+    if (usersRes.error) {
+      setError(humanError(usersRes.error));
+    } else {
       setError(null);
-      setStaff((data ?? []) as Profile[]);
+      setStaff((usersRes.data ?? []) as Profile[]);
+    }
+
+    if (bioRes.error) {
+      setDevicesByUser({});
+    } else {
+      const next: Record<string, BiometricDevice> = {};
+      for (const dev of (bioRes.data ?? []) as BiometricDevice[]) {
+        if (!next[dev.user_id]) next[dev.user_id] = dev;
+      }
+      setDevicesByUser(next);
     }
     setLoading(false);
   }, []);
@@ -96,6 +120,21 @@ export default function StaffPage() {
       setError(humanError(e));
     } finally {
       setRoleBusyId(null);
+    }
+  }
+
+  async function resetDevice(u: Profile) {
+    setError(null);
+    setMessage(null);
+    setBioBusyId(u.id);
+    try {
+      await resetUserBiometricDevice(u.id);
+      setMessage(`Устройство сотрудника ${u.full_name} сброшено. При следующей отметке можно привязать новый телефон`);
+      await load();
+    } catch (e) {
+      setError(humanError(e));
+    } finally {
+      setBioBusyId(null);
     }
   }
 
@@ -180,71 +219,96 @@ export default function StaffPage() {
         </div>
       ) : isCompact ? (
         <div className="grid gap-2.5 sm:grid-cols-2">
-          {filtered.map((u) => (
-            <div key={u.id} className="card space-y-3 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <Avatar name={u.full_name} role={u.role} size="md" />
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold text-slate-900 dark:text-white">
-                      {u.full_name}
-                      {u.id === me!.id && (
-                        <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                          вы
-                        </span>
+          {filtered.map((u) => {
+            const dev = devicesByUser[u.id];
+            return (
+              <div key={u.id} className="card space-y-3 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar name={u.full_name} role={u.role} size="md" />
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-slate-900 dark:text-white">
+                        {u.full_name}
+                        {u.id === me!.id && (
+                          <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                            вы
+                          </span>
+                        )}
+                      </div>
+                      {u.email && (
+                        <div className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          {maskPii ? maskEmail(u.email) : u.email}
+                        </div>
                       )}
                     </div>
-                    {u.email && (
-                      <div className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {maskPii ? maskEmail(u.email) : u.email}
-                      </div>
-                    )}
                   </div>
+                  <span className={`badge ${u.is_active ? "ok" : "err"}`}>
+                    {u.is_active ? "Активен" : "Деактивирован"}
+                  </span>
                 </div>
-                <span className={`badge ${u.is_active ? "ok" : "err"}`}>
-                  {u.is_active ? "Активен" : "Деактивирован"}
-                </span>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <RoleBadge role={u.role} />
-                {u.id !== me!.id && (me?.role === "developer" || u.role !== "developer") && (
-                  <select
-                    aria-label={`Назначить роль для ${u.full_name}`}
-                    className="px-2 py-1 text-xs"
-                    value={u.role}
-                    disabled={roleBusyId === u.id}
-                    onChange={(e) => changeRole(u, e.target.value as Role)}
-                  >
-                    <option value="teacher">Учитель</option>
-                    <option value="admin">Завуч</option>
-                    {me?.role === "developer" && <option value="developer">Разработчик</option>}
-                  </select>
-                )}
-              </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <RoleBadge role={u.role} />
+                  {dev ? (
+                    <span className="badge ok">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {dev.device_label}
+                    </span>
+                  ) : (
+                    <span className="badge neutral">
+                      <Smartphone className="h-3.5 w-3.5" />
+                      Телефон не привязан
+                    </span>
+                  )}
+                  {u.id !== me!.id && (me?.role === "developer" || u.role !== "developer") && (
+                    <select
+                      aria-label={`Назначить роль для ${u.full_name}`}
+                      className="px-2 py-1 text-xs"
+                      value={u.role}
+                      disabled={roleBusyId === u.id}
+                      onChange={(e) => changeRole(u, e.target.value as Role)}
+                    >
+                      <option value="teacher">Учитель</option>
+                      <option value="admin">Завуч</option>
+                      {me?.role === "developer" && <option value="developer">Разработчик</option>}
+                    </select>
+                  )}
+                </div>
 
-              <div className="actions pt-1">
-                <button type="button" className="sm flex-1" onClick={() => setEditUser(u)}>
-                  <Edit3 className="h-3 w-3" />
-                  Изменить
-                </button>
-                <button type="button" className="sm flex-1" onClick={() => setResetUser(u)}>
-                  <KeyRound className="h-3 w-3" />
-                  Пароль
-                </button>
-                {u.id !== me!.id && (
-                  <button
-                    type="button"
-                    className={`sm w-full ${u.is_active ? "danger-outline" : ""}`}
-                    onClick={() => toggleActive(u)}
-                  >
-                    {u.is_active ? <UserX className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
-                    {u.is_active ? "Деактивировать" : "Активировать"}
+                <div className="actions pt-1">
+                  <button type="button" className="sm flex-1" onClick={() => setEditUser(u)}>
+                    <Edit3 className="h-3 w-3" />
+                    Изменить
                   </button>
-                )}
+                  <button type="button" className="sm flex-1" onClick={() => setResetUser(u)}>
+                    <KeyRound className="h-3 w-3" />
+                    Пароль
+                  </button>
+                  {dev && (
+                    <button
+                      type="button"
+                      className="sm w-full"
+                      disabled={bioBusyId === u.id}
+                      onClick={() => resetDevice(u)}
+                    >
+                      {bioBusyId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+                      Сбросить телефон
+                    </button>
+                  )}
+                  {u.id !== me!.id && (
+                    <button
+                      type="button"
+                      className={`sm w-full ${u.is_active ? "danger-outline" : ""}`}
+                      onClick={() => toggleActive(u)}
+                    >
+                      {u.is_active ? <UserX className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
+                      {u.is_active ? "Деактивировать" : "Активировать"}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="table-wrap">
@@ -255,84 +319,109 @@ export default function StaffPage() {
                 <th>Email</th>
                 <th>Роль</th>
                 <th>Статус</th>
+                <th>Устройство</th>
                 <th>Действия</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <div className="flex items-center gap-2.5">
-                      <Avatar name={u.full_name} role={u.role} size="sm" />
-                      <div>
-                        <strong className="text-slate-900 dark:text-white">{u.full_name}</strong>
-                        {u.id === me!.id && (
-                          <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                            вы
-                          </span>
+              {filtered.map((u) => {
+                const dev = devicesByUser[u.id];
+                return (
+                  <tr key={u.id}>
+                    <td>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={u.full_name} role={u.role} size="sm" />
+                        <div>
+                          <strong className="text-slate-900 dark:text-white">{u.full_name}</strong>
+                          {u.id === me!.id && (
+                            <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                              вы
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="muted">
+                      {u.email ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Mail className="h-3.5 w-3.5 opacity-70" />
+                          {maskPii ? maskEmail(u.email) : u.email}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td>
+                      <div className="flex items-center gap-2">
+                        {u.id !== me!.id && (me?.role === "developer" || u.role !== "developer") ? (
+                          <select
+                            aria-label={`Назначить роль для ${u.full_name}`}
+                            className="px-2 py-1 text-xs font-medium"
+                            value={u.role}
+                            disabled={roleBusyId === u.id}
+                            onChange={(e) => changeRole(u, e.target.value as Role)}
+                          >
+                            <option value="teacher">Учитель</option>
+                            <option value="admin">Завуч</option>
+                            {me?.role === "developer" && <option value="developer">Разработчик</option>}
+                          </select>
+                        ) : (
+                          <RoleBadge role={u.role} />
+                        )}
+                        {roleBusyId === u.id && <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`badge ${u.is_active ? "ok" : "err"}`}>
+                        {u.is_active ? "Активен" : "Деактивирован"}
+                      </span>
+                    </td>
+                    <td>
+                      {dev ? (
+                        <span className="badge ok">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          {dev.device_label}
+                        </span>
+                      ) : (
+                        <span className="muted small">Не привязано</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="actions">
+                        <button type="button" className="sm" onClick={() => setEditUser(u)}>
+                          <Edit3 className="h-3 w-3" />
+                          Изменить
+                        </button>
+                        <button type="button" className="sm" onClick={() => setResetUser(u)}>
+                          <KeyRound className="h-3 w-3" />
+                          Пароль
+                        </button>
+                        {dev && (
+                          <button
+                            type="button"
+                            className="sm"
+                            disabled={bioBusyId === u.id}
+                            onClick={() => resetDevice(u)}
+                          >
+                            {bioBusyId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+                            Сбросить телефон
+                          </button>
+                        )}
+                        {u.id !== me!.id && (
+                          <button
+                            type="button"
+                            className={`sm ${u.is_active ? "danger-outline" : ""}`}
+                            onClick={() => toggleActive(u)}
+                          >
+                            {u.is_active ? <UserX className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
+                            {u.is_active ? "Деактивировать" : "Активировать"}
+                          </button>
                         )}
                       </div>
-                    </div>
-                  </td>
-                  <td className="muted">
-                    {u.email ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <Mail className="h-3.5 w-3.5 opacity-70" />
-                        {maskPii ? maskEmail(u.email) : u.email}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-2">
-                      {u.id !== me!.id && (me?.role === "developer" || u.role !== "developer") ? (
-                        <select
-                          aria-label={`Назначить роль для ${u.full_name}`}
-                          className="px-2 py-1 text-xs font-medium"
-                          value={u.role}
-                          disabled={roleBusyId === u.id}
-                          onChange={(e) => changeRole(u, e.target.value as Role)}
-                        >
-                          <option value="teacher">Учитель</option>
-                          <option value="admin">Завуч</option>
-                          {me?.role === "developer" && <option value="developer">Разработчик</option>}
-                        </select>
-                      ) : (
-                        <RoleBadge role={u.role} />
-                      )}
-                      {roleBusyId === u.id && <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />}
-                    </div>
-                  </td>
-                  <td>
-                    <span className={`badge ${u.is_active ? "ok" : "err"}`}>
-                      {u.is_active ? "Активен" : "Деактивирован"}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="actions">
-                      <button type="button" className="sm" onClick={() => setEditUser(u)}>
-                        <Edit3 className="h-3 w-3" />
-                        Изменить
-                      </button>
-                      <button type="button" className="sm" onClick={() => setResetUser(u)}>
-                        <KeyRound className="h-3 w-3" />
-                        Пароль
-                      </button>
-                      {u.id !== me!.id && (
-                        <button
-                          type="button"
-                          className={`sm ${u.is_active ? "danger-outline" : ""}`}
-                          onClick={() => toggleActive(u)}
-                        >
-                          {u.is_active ? <UserX className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
-                          {u.is_active ? "Деактивировать" : "Активировать"}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

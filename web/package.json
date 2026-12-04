@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/utils_and_pii.test.mjs tests/staff_import.test.mjs tests/geo.test.mjs"
+    "test": "node --test tests/utils_and_pii.test.mjs tests/staff_import.test.mjs tests/geo.test.mjs tests/webauthn_crypto.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

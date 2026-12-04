@@ -34,10 +34,23 @@ export interface AttendanceLog {
   distance_to_school: number | null;
   is_manual: boolean;
   is_annulled: boolean;
+  biometric_verified?: boolean;
+  credential_id?: string | null;
   edited_by: string | null;
   edit_reason: string | null;
   edited_at: string | null;
   created_at: string;
+}
+
+export interface BiometricDevice {
+  id: string;
+  user_id: string;
+  school_id?: string;
+  credential_id: string;
+  device_label: string;
+  rp_id: string;
+  created_at: string;
+  last_used_at: string | null;
 }
 
 export interface LogHistory {

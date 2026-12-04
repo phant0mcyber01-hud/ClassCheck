@@ -26,6 +26,14 @@ const migration5 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261203000001_polygon_geofence.sql"),
   "utf8",
 );
+const migration6 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261204000001_backend_performance_and_rls_opt.sql"),
+  "utf8",
+);
+const migration7 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261204000002_webauthn_biometrics.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
@@ -40,13 +48,14 @@ async function createDb() {
   await db.exec(`
     create role anon;
     create role authenticated;
+    create role service_role;
     create schema auth;
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.sub', true), '')::uuid
     $$;
-    grant usage on schema auth to authenticated;
-    grant execute on function auth.uid() to authenticated;
+    grant usage on schema auth to authenticated, service_role;
+    grant execute on function auth.uid() to authenticated, service_role;
     create publication supabase_realtime;
   `);
 
@@ -55,6 +64,8 @@ async function createDb() {
   await db.exec(migration3);
   await db.exec(migration4);
   await db.exec(migration5);
+  await db.exec(migration6);
+  await db.exec(migration7);
 
   await db.exec(`
     insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
@@ -67,7 +78,7 @@ async function createDb() {
       ('${TEACHER_OTHER}', '${SCHOOL_2}', 'Учитель Другой Школы', 'other@school.ru', 'teacher'),
       ('${DEV_1}', '${SCHOOL_1}', 'Разработчик', 'dev@school.ru', 'developer'),
       ('${DEV_2}', '${SCHOOL_2}', 'Разработчик 2', 'dev2@school.ru', 'developer');
-    grant usage on schema public to authenticated;
+    grant usage on schema public to authenticated, service_role;
   `);
 
   async function as(uid, sql, params = []) {
@@ -460,4 +471,66 @@ test("полигональная геозона (4-угольник и 5-уго�
     "select event_type from register_attendance('check_in', 55.751244, 37.618423, false)",
   );
   assert.equal(circleFallback.rows[0].event_type, "check_in");
+});
+
+test("WebAuthn user_biometrics, challenges, RLS и register_verified_attendance", async () => {
+  const { db, as } = await createDb();
+
+  // Вставляем устройства двух разных школ от имени БД (service_role)
+  await db.exec(`
+    insert into public.user_biometrics (user_id, school_id, credential_id, public_key_spki, public_key_alg, device_label, rp_id) values
+      ('${TEACHER_1}', '${SCHOOL_1}', 'cred-t1', 'spki-t1', -7, 'iPhone (iOS)', 'phant0mcyber01-hud.github.io'),
+      ('${TEACHER_OTHER}', '${SCHOOL_2}', 'cred-other', 'spki-other', -7, 'Android', 'phant0mcyber01-hud.github.io');
+    insert into public.webauthn_challenges (user_id, purpose, challenge, rp_id, expires_at) values
+      ('${TEACHER_1}', 'authenticate', 'chal-123', 'phant0mcyber01-hud.github.io', now() + interval '2 minutes');
+  `);
+
+  // Учитель 1 видит только своё устройство; Админ 1 видит только устройства своей школы
+  const t1Bio = await as(TEACHER_1, "select credential_id from user_biometrics");
+  assert.equal(t1Bio.rows.length, 1);
+  assert.equal(t1Bio.rows[0].credential_id, "cred-t1");
+
+  const a1Bio = await as(ADMIN_1, "select user_id, credential_id from user_biometrics");
+  assert.equal(a1Bio.rows.length, 1);
+  assert.equal(a1Bio.rows[0].credential_id, "cred-t1");
+
+  // Прямая запись/удаление в user_biometrics запрещены для authenticated
+  await assert.rejects(
+    as(TEACHER_1, `delete from user_biometrics where user_id = '${TEACHER_1}'`),
+    /permission denied/,
+  );
+  await assert.rejects(
+    as(
+      ADMIN_1,
+      `insert into user_biometrics (user_id, school_id, credential_id, public_key_spki, rp_id) values ('${ADMIN_1}', '${SCHOOL_1}', 'fake', 'fake', 'x')`,
+    ),
+    /permission denied/,
+  );
+
+  // webauthn_challenges полностью закрыта от authenticated
+  await assert.rejects(as(TEACHER_1, "select * from webauthn_challenges"), /permission denied/);
+  await assert.rejects(as(ADMIN_1, "select * from webauthn_challenges"), /permission denied/);
+
+  // authenticated не может напрямую вызвать register_verified_attendance
+  await assert.rejects(
+    as(
+      TEACHER_1,
+      `select * from register_verified_attendance('${TEACHER_1}', 'check_in', 55.751244, 37.618423, 'cred-t1')`,
+    ),
+    /permission denied/,
+  );
+
+  // service_role успешно фиксирует серверно подтверждённую отметку
+  await db.exec("set role service_role;");
+  let verifiedRes;
+  try {
+    verifiedRes = await db.query(
+      `select event_type, biometric_verified, credential_id from register_verified_attendance('${TEACHER_1}', 'check_in', 55.751244, 37.618423, 'cred-t1')`,
+    );
+  } finally {
+    await db.exec("reset role;");
+  }
+  assert.equal(verifiedRes.rows[0].event_type, "check_in");
+  assert.equal(verifiedRes.rows[0].biometric_verified, true);
+  assert.equal(verifiedRes.rows[0].credential_id, "cred-t1");
 });

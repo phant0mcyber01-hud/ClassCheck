@@ -21,8 +21,15 @@ import { PageTransition } from "../components/ui";
 import { evaluateGeofence, isValidPolygon } from "../geo";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
-import type { EventType } from "../types";
+import type { BiometricDevice, EventType } from "../types";
 import { detectIosInAppBrowser, formatTime, humanError } from "../utils";
+import {
+  checkInWithServerBiometric,
+  fetchBiometricStatus,
+  registerServerBiometric,
+  resetUserBiometricDevice,
+  verifyServerBiometricOnly,
+} from "../webauthn";
 
 interface TodayState {
   last_event: EventType | null;
@@ -34,21 +41,6 @@ interface GpsFix {
   lat: number;
   lng: number;
   accuracy: number;
-}
-
-function toBase64Url(buf: ArrayBuffer): string {
-  const bytes = new Uint8Array(buf);
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function fromBase64Url(s: string): ArrayBuffer {
-  const pad = s.length % 4 === 0 ? "" : "=".repeat(4 - (s.length % 4));
-  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + pad);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes.buffer;
 }
 
 function getOnePosition(timeoutMs: number): Promise<GeolocationPosition> {
@@ -106,103 +98,6 @@ async function measureBestGps(): Promise<GpsFix> {
   return fixes[0];
 }
 
-async function verifyPlatformBiometric(userId: string, email: string | null, fullName: string): Promise<void> {
-  if (
-    typeof window === "undefined" ||
-    !("PublicKeyCredential" in window) ||
-    typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function"
-  ) {
-    throw new Error("Биометрия (WebAuthn) не поддерживается этим браузером. Используйте Safari на iPhone или Chrome на Android");
-  }
-
-  const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-  if (!available) {
-    throw new Error(
-      "На этом устройстве не настроена биометрия (Face ID / Touch ID / отпечаток) или код-пароль экрана. Включите защиту экрана в настройках телефона",
-    );
-  }
-
-  const credStorageKey = `classcheck_bio_cred_${userId}`;
-  const challenge = crypto.getRandomValues(new Uint8Array(32));
-  const rpId = window.location.hostname;
-
-  const enroll = async () => {
-    const userBytes = new TextEncoder().encode(userId);
-    const cred = (await navigator.credentials.create({
-      publicKey: {
-        challenge,
-        rp: { name: "Школьный Табель", id: rpId },
-        user: {
-          id: userBytes,
-          name: email ?? userId,
-          displayName: fullName,
-        },
-        pubKeyCredParams: [
-          { alg: -7, type: "public-key" },
-          { alg: -257, type: "public-key" },
-        ],
-        authenticatorSelection: {
-          authenticatorAttachment: "platform",
-          userVerification: "required",
-          residentKey: "preferred",
-        },
-        timeout: 60000,
-      },
-    })) as PublicKeyCredential | null;
-
-    if (!cred) throw new Error("Биометрическая проверка не пройдена");
-    localStorage.setItem(credStorageKey, toBase64Url(cred.rawId));
-  };
-
-  const existingId = localStorage.getItem(credStorageKey);
-  try {
-    if (!existingId) {
-      await enroll();
-      return;
-    }
-
-    const assertion = await navigator.credentials.get({
-      publicKey: {
-        challenge,
-        rpId,
-        allowCredentials: [
-          {
-            id: fromBase64Url(existingId),
-            type: "public-key",
-            transports: ["internal"],
-          },
-        ],
-        userVerification: "required",
-        timeout: 60000,
-      },
-    });
-    if (!assertion) throw new Error("Биометрическая проверка не пройдена");
-  } catch (err) {
-    const domErr = err as DOMException;
-    if (domErr?.name === "InvalidStateError" || domErr?.name === "NotFoundError") {
-      localStorage.removeItem(credStorageKey);
-      await enroll();
-      return;
-    }
-    if (domErr?.name === "NotSupportedError" || domErr?.name === "SecurityError") {
-      throw new Error(
-        "Face ID / биометрия недоступна в этом режиме браузера. Закройте приватный режим и откройте сайт по HTTPS в Safari или Chrome",
-      );
-    }
-    if (domErr?.name === "ConstraintError") {
-      throw new Error("Включите Face ID / отпечаток или код-пароль экрана в настройках телефона");
-    }
-    if (domErr?.name === "NotAllowedError" || domErr?.name === "AbortError") {
-      throw new Error(
-        existingId
-          ? "Проверка отменена или ключ Face ID / отпечатка устарел. Если вы меняли настройки устройства, нажмите «Отвязать устройство» и привяжите заново"
-          : "Проверка Face ID / отпечатка или код-пароля отменена",
-      );
-    }
-    throw new Error(domErr?.message || "Не удалось выполнить биометрическую проверку");
-  }
-}
-
 function authMethodLabel(platform: ReturnType<typeof detectPlatform>): string {
   if (platform === "iPhone (iOS)" || platform === "iPad (iOS)") {
     return "Face ID / Touch ID / Код-пароль";
@@ -234,7 +129,7 @@ export default function CheckInPage() {
   const platform = detectPlatform();
   const iosInApp = detectIosInAppBrowser();
   const authMethod = authMethodLabel(platform);
-  const credStorageKey = `classcheck_bio_cred_${profile!.id}`;
+  const isAdminOrDev = profile!.role === "admin" || profile!.role === "developer";
 
   const [today, setToday] = useState<TodayState | null>(null);
   const [loadingToday, setLoadingToday] = useState(true);
@@ -244,14 +139,10 @@ export default function CheckInPage() {
   const [distance, setDistance] = useState<number | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
 
-  const [bioBound, setBioBound] = useState(() =>
-    typeof window !== "undefined" ? Boolean(localStorage.getItem(credStorageKey)) : false,
-  );
+  const [boundDevice, setBoundDevice] = useState<BiometricDevice | null>(null);
+  const [loadingBio, setLoadingBio] = useState(true);
+  const [bioLoadError, setBioLoadError] = useState<string | null>(null);
   const [testingBio, setTestingBio] = useState(false);
-
-  useEffect(() => {
-    setBioBound(Boolean(localStorage.getItem(credStorageKey)));
-  }, [credStorageKey]);
 
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -316,31 +207,59 @@ export default function CheckInPage() {
     }
   }, [s]);
 
+  const loadBiometric = useCallback(async () => {
+    setLoadingBio(true);
+    setBioLoadError(null);
+    try {
+      const devices = await fetchBiometricStatus();
+      setBoundDevice(devices[0] ?? null);
+    } catch (err) {
+      setBioLoadError(humanError(err));
+      setBoundDevice(null);
+    } finally {
+      setLoadingBio(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadToday();
     refreshLocation();
-  }, [loadToday, refreshLocation]);
+    loadBiometric();
+  }, [loadToday, refreshLocation, loadBiometric]);
 
   const hasPolygon = isValidPolygon(s.geofence_polygon);
   const inZone = distance !== null && (hasPolygon ? distance <= 0 : distance <= s.radius_meters);
   const isInside = today?.last_event === "check_in";
-  const canAct = online && inZone && !locating && !submitting && !testingBio && !loadingToday;
+  const canAct = online && inZone && !locating && !submitting && !testingBio && !loadingToday && !loadingBio;
 
-  async function handleTestBiometric() {
+  async function handleBiometricAction() {
     setActionError(null);
     setActionSuccess(null);
     setTestingBio(true);
     try {
-      await verifyPlatformBiometric(profile!.id, profile!.email, profile!.full_name);
-      setBioBound(Boolean(localStorage.getItem(credStorageKey)));
-      setActionSuccess(`${authMethod} подтверждены и привязаны к этому устройству`);
-      void logTelemetry({
-        level: "info",
-        eventName: "bio.test_ok",
-        message: `Привязка/проверка биометрии: ${authMethod}`,
-        route: "/checkin",
-        metadata: { platform, authMethod },
-      });
+      if (!boundDevice) {
+        const device = await registerServerBiometric();
+        setBoundDevice(device);
+        setBioLoadError(null);
+        setActionSuccess(`Устройство «${device.device_label}» привязано к базе данных школы`);
+        void logTelemetry({
+          level: "info",
+          eventName: "bio.register_ok",
+          message: `Привязка устройства в БД: ${device.device_label}`,
+          route: "/checkin",
+          metadata: { platform, authMethod, device_label: device.device_label },
+        });
+      } else {
+        const res = await verifyServerBiometricOnly();
+        setActionSuccess(`Подпись ${authMethod} подтверждена сервером (${res.device_label})`);
+        void logTelemetry({
+          level: "info",
+          eventName: "bio.verify_ok",
+          message: `Серверная проверка биометрии: ${res.device_label}`,
+          route: "/checkin",
+          metadata: { platform, authMethod, device_label: res.device_label },
+        });
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setActionError(msg);
@@ -356,19 +275,28 @@ export default function CheckInPage() {
     }
   }
 
-  function handleUnlinkBiometric() {
+  async function handleResetBiometric() {
+    if (!isAdminOrDev) return;
     setActionError(null);
     setActionSuccess(null);
-    localStorage.removeItem(credStorageKey);
-    setBioBound(false);
-    setActionSuccess("Привязка Face ID / отпечатка на этом устройстве удалена");
-    void logTelemetry({
-      level: "info",
-      eventName: "bio.unlinked",
-      message: "Удалена привязка биометрии устройства",
-      route: "/checkin",
-      metadata: { platform },
-    });
+    setTestingBio(true);
+    try {
+      await resetUserBiometricDevice();
+      setBoundDevice(null);
+      setActionSuccess("Привязка устройства удалена из базы данных");
+      void logTelemetry({
+        level: "info",
+        eventName: "bio.unlinked",
+        message: "Удалена привязка биометрии устройства из БД",
+        route: "/checkin",
+        metadata: { platform },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setActionError(msg);
+    } finally {
+      setTestingBio(false);
+    }
   }
 
   async function handleMark(eventType: EventType) {
@@ -396,44 +324,32 @@ export default function CheckInPage() {
         );
       }
 
-      // 2. Проверка Face ID / Touch ID / отпечатка / код-пароля
-      try {
-        await verifyPlatformBiometric(profile!.id, profile!.email, profile!.full_name);
-        setBioBound(Boolean(localStorage.getItem(credStorageKey)));
-      } catch (bioErr) {
-        const bioMsg = bioErr instanceof Error ? bioErr.message : String(bioErr);
-        void logTelemetry({
-          level: "warn",
-          eventName: "bio.verify_error",
-          message: bioMsg,
-          route: "/checkin",
-          metadata: { platform, eventType },
-        });
-        throw bioErr;
+      if (!boundDevice) {
+        throw new Error("Сначала привяжите телефон к базе (нажмите «Привязать Face ID / Отпечаток к базе» выше)");
       }
 
-      // 3. Отправка на сервер, время формируется на сервере
-      const { error } = await supabase.rpc("register_attendance", {
-        p_event_type: eventType,
-        p_lat: freshFix.lat,
-        p_lng: freshFix.lng,
-        p_is_mocked: false,
-      });
-      if (error) throw new Error(translateRpcError(error.message));
+      // 2-3. Серверная криптографическая проверка подписи WebAuthn + фиксация отметки с GPS в БД
+      const res = await checkInWithServerBiometric(eventType, freshFix.lat, freshFix.lng);
 
       await loadToday();
       navigator.vibrate?.(15);
       const okText = eventType === "check_in" ? "Приход на работу зафиксирован" : "Уход с работы зафиксирован";
-      setActionSuccess(okText);
+      setActionSuccess(`${okText} • подтверждено сервером (${res.device_label})`);
       void logTelemetry({
         level: "info",
         eventName: eventType === "check_in" ? "attendance.checkin_ok" : "attendance.checkout_ok",
         message: okText,
         route: "/checkin",
-        metadata: { distance_m: Math.round(dist), accuracy_m: Math.round(freshFix.accuracy), platform },
+        metadata: {
+          distance_m: Math.round(dist),
+          accuracy_m: Math.round(freshFix.accuracy),
+          platform,
+          device_label: res.device_label,
+        },
       });
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const errMsg = translateRpcError(rawMsg);
       setActionError(errMsg);
       void logTelemetry({
         level: "error",
@@ -459,7 +375,7 @@ export default function CheckInPage() {
               : `радиус геозоны ${s.radius_meters} м`}
           </div>
         </div>
-        <button type="button" onClick={() => { loadToday(); refreshLocation(); }} disabled={locating || submitting}>
+        <button type="button" onClick={() => { loadToday(); refreshLocation(); loadBiometric(); }} disabled={locating || submitting}>
           <RefreshCw className={locating ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
           Обновить GPS
         </button>
@@ -485,42 +401,61 @@ export default function CheckInPage() {
 
         {/* Устройство и биометрия */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200/90 bg-blue-50/80 p-3.5 dark:border-blue-900/70 dark:bg-blue-950/35">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm">
               <Smartphone className="h-4 w-4" />
             </span>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-slate-900 dark:text-white">
-                {platform} • {authMethod}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                <span>{platform} • {authMethod}</span>
+                {boundDevice && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-600/15 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                    <ShieldCheck className="h-3 w-3" />
+                    Ключ в БД
+                  </span>
+                )}
               </div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                {bioBound
-                  ? "Ключ устройства сохранён — быстрое подтверждение при отметке"
-                  : "При первой отметке или нажатии кнопки привяжите Face ID / отпечаток"}
+              <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                {loadingBio
+                  ? "Проверка привязки устройства в базе данных…"
+                  : bioLoadError
+                    ? `Ошибка проверки устройства: ${bioLoadError}`
+                    : boundDevice
+                      ? `Привязано устройство: ${boundDevice.device_label}`
+                      : "Телефон ещё не привязан — нажмите кнопку, чтобы сохранить публичный ключ в базе"}
               </div>
             </div>
           </div>
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <button
               type="button"
               className="sm flex-1 border-blue-300 bg-white text-blue-700 hover:bg-blue-50 sm:flex-none dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/60"
-              disabled={testingBio || submitting}
-              onClick={handleTestBiometric}
+              disabled={loadingBio || testingBio || submitting}
+              onClick={handleBiometricAction}
             >
-              {testingBio ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
-              {bioBound ? "Проверить Face ID / Отпечаток" : "Привязать Face ID / Отпечаток"}
+              {testingBio || loadingBio ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <KeyRound className="h-3.5 w-3.5" />
+              )}
+              {boundDevice ? "Проверить Face ID / Отпечаток" : "Привязать Face ID / Отпечаток к базе"}
             </button>
-            {bioBound && (
+            {boundDevice && isAdminOrDev && (
               <button
                 type="button"
                 className="sm text-slate-600 hover:text-rose-600 dark:text-slate-300"
                 disabled={testingBio || submitting}
-                onClick={handleUnlinkBiometric}
-                title="Удалить ключ биометрии с этого телефона"
+                onClick={handleResetBiometric}
+                title="Удалить привязанное устройство из базы данных"
               >
                 <XCircle className="h-3.5 w-3.5" />
-                Отвязать устройство
+                Сбросить устройство
               </button>
+            )}
+            {boundDevice && !isAdminOrDev && (
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Для смены телефона обратитесь к завучу
+              </span>
             )}
           </div>
         </div>
@@ -654,8 +589,7 @@ export default function CheckInPage() {
             <ShieldCheck className="h-4 w-4" />
           </div>
           <span>
-            Подтверждение выполняется через <strong>Face ID / Touch ID / отпечаток или код-пароль экрана</strong> (WebAuthn)
-            без передачи биометрии на сервер. На iPhone откройте в Safari → «Поделиться» → «На экран Домой», чтобы открывать как приложение с Face ID и автозаполнением паролей.
+            Биометрические данные никогда не покидают защищённый чип телефона: при привязке в базу данных школы сохраняется только криптографический публичный ключ устройства, а сервер проверяет подпись Face ID / Touch ID / отпечатка вместе с GPS при каждой отметке.
           </span>
         </div>
       </div>
