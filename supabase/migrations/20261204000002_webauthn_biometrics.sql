@@ -33,16 +33,25 @@ alter table public.user_biometrics enable row level security;
 revoke all on public.user_biometrics from public, anon, authenticated;
 grant select on public.user_biometrics to authenticated;
 
-drop policy if exists user_biometrics_select on public.user_biometrics;
-create policy user_biometrics_select on public.user_biometrics
-    for select to authenticated
-    using (
-        user_id = (select auth.uid())
-        or (
-            (select public.is_admin())
-            and school_id = (select public.my_school_id())
-        )
-    );
+do $$
+begin
+    if not exists (
+        select 1 from pg_policies
+        where schemaname = 'public'
+          and tablename = 'user_biometrics'
+          and policyname = 'user_biometrics_select'
+    ) then
+        create policy user_biometrics_select on public.user_biometrics
+            for select to authenticated
+            using (
+                user_id = (select auth.uid())
+                or (
+                    (select public.is_admin())
+                    and school_id = (select public.my_school_id())
+                )
+            );
+    end if;
+end $$;
 
 create table if not exists public.webauthn_challenges (
     id          uuid primary key default gen_random_uuid(),
