@@ -7,7 +7,7 @@ class AppConfig {
   static const appBuild = int.fromEnvironment('APP_BUILD', defaultValue: 3);
   static const versionCheckUrl = String.fromEnvironment(
     'VERSION_CHECK_URL',
-    defaultValue: 'https://classcheck-school.netlify.app/app-version.json',
+    defaultValue: 'https://phant0mcyber01-hud.github.io/ClassCheck/app-version.json',
   );
 
   static bool get isConfigured => supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;

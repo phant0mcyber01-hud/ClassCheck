@@ -1,8 +1,8 @@
 {
-  "version": "1.0.2",
-  "build": 3,
+  "version": "1.0.3",
+  "build": 4,
   "mandatory": false,
   "apkUrl": "https://github.com/phant0mcyber01-hud/ClassCheck/releases/latest/download/ClassCheck.apk",
-  "releasePageUrl": "https://classcheck-school.netlify.app/apps",
-  "notes": "Добавлена поддержка произвольной геозоны школы (4-угольник, 5-угольник и полигон), спутниковая карта и улучшена тёмная тема."
+  "releasePageUrl": "https://phant0mcyber01-hud.github.io/ClassCheck/apps",
+  "notes": "Обновлён синий интерфейс, оптимизирован бэкенд Supabase, улучшена мобильная версия и выполнен переезд на GitHub Pages."
 }

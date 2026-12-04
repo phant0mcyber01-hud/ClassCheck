@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -72,16 +72,28 @@ export default function PresencePage() {
     load();
   }, [load]);
 
-  // Обновление в реальном времени через Supabase Realtime (п. 3.4.1 ТЗ)
+  const realtimeTimerRef = useRef<number | null>(null);
+
+  // Обновление в реальном времени через Supabase Realtime (дебаунс 350 мс от всплесков запросов)
   useEffect(() => {
     const channel = supabase
       .channel("presence-realtime")
       .on("postgres_changes", { event: "*", schema: "public", table: "attendance_logs" }, () => {
-        load();
+        if (realtimeTimerRef.current !== null) {
+          window.clearTimeout(realtimeTimerRef.current);
+        }
+        realtimeTimerRef.current = window.setTimeout(() => {
+          realtimeTimerRef.current = null;
+          void load();
+        }, 350);
       })
       .subscribe();
     return () => {
-      supabase.removeChannel(channel);
+      if (realtimeTimerRef.current !== null) {
+        window.clearTimeout(realtimeTimerRef.current);
+        realtimeTimerRef.current = null;
+      }
+      void supabase.removeChannel(channel);
     };
   }, [load]);
 

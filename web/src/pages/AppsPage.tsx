@@ -19,7 +19,10 @@ const ANDROID_ACTIONS_URL = `${REPO_URL}/actions/workflows/build-android.yml`;
 
 export default function AppsPage() {
   const platform = detectPlatform();
-  const originUrl = typeof window !== "undefined" ? window.location.origin : "https://classcheck.app";
+  const originUrl =
+    typeof window !== "undefined"
+      ? new URL(import.meta.env.BASE_URL || "/", window.location.origin).href.replace(/\/$/, "")
+      : "https://phant0mcyber01-hud.github.io/ClassCheck";
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   async function copyLink() {

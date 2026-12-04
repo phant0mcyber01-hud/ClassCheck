@@ -126,7 +126,7 @@ function AppShell() {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("classcheck-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "dark" ? "#020617" : "#0f2547");
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#020617" : "#0b1c3d");
   }, [theme]);
 
   useEffect(() => {
@@ -202,21 +202,17 @@ function AppShell() {
   const checkinNav = navItems.find((n) => n.to === "/checkin")!;
   const bottomTabs = isAdmin
     ? [navItems[0], navItems[1], navItems[2], checkinNav]
-    : navItems;
+    : navItems.slice(0, 4);
 
-  const emblemBadge = isAcademic
-    ? "rounded-md bg-gradient-to-br from-blue-600 to-blue-400 text-white ring-1 ring-blue-300/40"
-    : variant === "minimal"
-      ? "rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white"
-      : "rounded-xl bg-gradient-to-br from-blue-600 to-sky-600 text-white";
+  const emblemBadge = "rounded-xl bg-gradient-to-br from-blue-600 via-blue-500 to-sky-400 text-white ring-1 ring-blue-300/40";
 
   const sidebarSchoolCard = (
     <div
       className={cn(
         "mb-4 p-3",
         isAcademic
-          ? "rounded-md border border-blue-800/80 bg-blue-950/70"
-          : "rounded-xl border border-slate-200/80 bg-gradient-to-br from-blue-50/90 via-white to-sky-50/60 dark:border-slate-800 dark:from-blue-950/40 dark:via-slate-900 dark:to-slate-900",
+          ? "rounded-xl border border-blue-800/80 bg-blue-950/70"
+          : "rounded-xl border border-blue-200/80 bg-gradient-to-br from-blue-50/90 via-white to-sky-50/60 dark:border-slate-800 dark:from-blue-950/40 dark:via-[#0b1428] dark:to-[#0b1428]",
       )}
     >
       <div className="flex items-center gap-2.5">
@@ -239,7 +235,7 @@ function AppShell() {
         <span
           className={cn(
             "rounded-full px-2 py-0.5 font-medium",
-            isAcademic ? "bg-blue-900/90 text-blue-200 ring-1 ring-blue-700/60" : "bg-white/80 ring-1 ring-slate-200/80 dark:bg-slate-800/80 dark:ring-slate-700",
+            isAcademic ? "bg-blue-900/90 text-blue-200 ring-1 ring-blue-700/60" : "bg-white/80 ring-1 ring-blue-200/80 dark:bg-slate-800/80 dark:ring-slate-700",
           )}
         >
           {school.timezone}
@@ -295,10 +291,10 @@ function AppShell() {
       {isMobileNav && (
         <header
           className={cn(
-            "sticky top-0 z-40 flex items-center justify-between gap-3 border-b px-4 py-2.5 backdrop-blur-md",
+            "sticky top-0 z-40 flex items-center justify-between gap-3 border-b px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-md",
             isAcademic
-              ? "border-blue-900 bg-[#0f2547] text-white dark:bg-[#09162e]"
-              : "border-slate-200/80 bg-white/90 dark:border-slate-800 dark:bg-slate-900/90",
+              ? "border-blue-900 bg-[#0b1c3d]/95 text-white dark:bg-[#061128]/95"
+              : "border-slate-200/80 bg-white/90 dark:border-slate-800 dark:bg-[#0b1428]/90",
           )}
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -341,10 +337,10 @@ function AppShell() {
         </header>
       )}
 
-      {/* Вариант 3 (Minimal Indigo): Верхняя горизонтальная панель-капсула на десктопе */}
+      {/* Вариант Minimal: Верхняя горизонтальная панель-капсула на десктопе */}
       {isMinimalTopNav && (
         <header className="sticky top-0 z-40 px-8 pt-4">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 rounded-full border border-slate-200/70 bg-white/90 px-4 py-2 shadow-lg shadow-indigo-500/5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 rounded-full border border-blue-200/70 bg-white/90 px-4 py-2 shadow-lg shadow-blue-500/5 backdrop-blur-md dark:border-slate-800 dark:bg-[#0b1428]/90">
             <div className="flex items-center gap-2.5 pl-1">
               <span className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-sm", emblemBadge)}>
                 <ShieldCheck className="h-4 w-4" />
@@ -369,8 +365,8 @@ function AppShell() {
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold no-underline transition-all",
                       active
-                        ? "bg-indigo-600 text-white shadow-sm"
-                        : "text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-800",
+                        ? "bg-blue-600 text-white shadow-sm"
+                        : "text-slate-600 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800",
                     )}
                   >
                     {item.icon}
@@ -415,15 +411,14 @@ function AppShell() {
                   key={item.to}
                   to={item.to}
                   className={cn(
-                    "relative flex items-center gap-2.5 px-3 py-2.5 text-[13.5px] font-medium no-underline transition-colors",
-                    isAcademic ? "rounded-md" : "rounded-lg",
+                    "relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-medium no-underline transition-colors",
                     isAcademic
                       ? active
-                        ? "text-white font-semibold"
+                        ? "font-semibold text-white"
                         : "text-blue-100/90 hover:bg-blue-900/60 hover:text-white"
                       : active
-                        ? "text-blue-700 dark:text-blue-300"
-                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
+                        ? "font-semibold text-blue-700 dark:text-blue-300"
+                        : "text-slate-600 hover:bg-blue-50/70 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
                   )}
                 >
                   {active && (
@@ -431,10 +426,10 @@ function AppShell() {
                       layoutId="nav-pill"
                       transition={{ type: "spring", stiffness: 380, damping: 30 }}
                       className={cn(
-                        "absolute inset-0",
+                        "absolute inset-0 rounded-xl",
                         isAcademic
-                          ? "rounded-md bg-blue-600 shadow-sm ring-1 ring-blue-400/40"
-                          : "rounded-lg bg-blue-500/12 ring-1 ring-blue-500/25 dark:bg-blue-500/15",
+                          ? "bg-gradient-to-r from-blue-600 to-blue-500 shadow-sm ring-1 ring-blue-300/40"
+                          : "bg-blue-500/12 ring-1 ring-blue-500/30 dark:bg-blue-500/15",
                       )}
                     />
                   )}
@@ -458,7 +453,7 @@ function AppShell() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 z-50 flex bg-slate-950/50 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex bg-slate-950/55 backdrop-blur-sm"
           >
             <motion.aside
               initial={{ x: "-100%" }}
@@ -467,10 +462,10 @@ function AppShell() {
               transition={{ type: "spring", stiffness: 360, damping: 34 }}
               onClick={(e) => e.stopPropagation()}
               className={cn(
-                "flex h-full w-72 max-w-[85vw] flex-col border-r p-4 shadow-2xl",
+                "flex h-full w-72 max-w-[85vw] flex-col border-r px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-2xl",
                 isAcademic
-                  ? "border-blue-900 bg-[#0f2547] text-white dark:bg-[#09162e]"
-                  : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900",
+                  ? "border-blue-900 bg-[#0b1c3d] text-white dark:bg-[#061128]"
+                  : "border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0b1428]",
               )}
             >
               <div className="mb-3 flex items-center justify-between">
@@ -499,13 +494,13 @@ function AppShell() {
                       to={item.to}
                       onClick={() => setDrawerOpen(false)}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium no-underline transition-colors",
+                        "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium no-underline transition-colors",
                         isAcademic
                           ? active
-                            ? "bg-blue-600 text-white font-semibold shadow-sm ring-1 ring-blue-400/40"
+                            ? "bg-gradient-to-r from-blue-600 to-blue-500 font-semibold text-white shadow-sm ring-1 ring-blue-300/40"
                             : "text-blue-100 hover:bg-blue-900/60"
                           : active
-                            ? "bg-blue-500/15 text-blue-700 ring-1 ring-blue-500/20 dark:text-blue-300"
+                            ? "bg-blue-500/15 text-blue-700 ring-1 ring-blue-500/25 dark:text-blue-300"
                             : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
                       )}
                     >
@@ -556,7 +551,7 @@ function AppShell() {
 
       {/* Fixed Mobile Bottom Navigation Bar */}
       {isMobileNav && (
-        <nav className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
+        <nav className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t border-slate-200/90 bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-[#0b1428]/95">
           {bottomTabs.map((item) => {
             const active = location.pathname === item.to;
             return (
@@ -564,20 +559,16 @@ function AppShell() {
                 key={item.to}
                 to={item.to}
                 className={cn(
-                  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10.5px] font-medium no-underline transition-colors",
+                  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10.5px] font-medium no-underline transition-colors",
                   active
-                    ? isAcademic
-                      ? "font-semibold text-blue-700 dark:text-blue-400"
-                      : variant === "minimal"
-                        ? "text-indigo-600 dark:text-indigo-400"
-                        : "text-blue-600 dark:text-blue-400"
+                    ? "font-semibold text-blue-600 dark:text-blue-400"
                     : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
                 )}
               >
                 <span
                   className={cn(
-                    "flex h-7 w-10 items-center justify-center rounded-full transition-colors",
-                    active && (isAcademic ? "bg-blue-600/15" : variant === "minimal" ? "bg-indigo-500/15" : "bg-blue-500/15"),
+                    "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
+                    active && "bg-blue-600/15 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400",
                   )}
                 >
                   {item.icon}
@@ -590,9 +581,9 @@ function AppShell() {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg border-0 bg-transparent py-1 text-[10.5px] font-medium text-slate-500 hover:bg-transparent hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border-0 bg-transparent py-1 text-[10.5px] font-medium text-slate-500 hover:bg-transparent hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
             >
-              <span className="flex h-7 w-10 items-center justify-center rounded-full">
+              <span className="flex h-7 w-11 items-center justify-center rounded-full">
                 <Menu className="h-4 w-4" />
               </span>
               <span className="truncate">Ещё</span>

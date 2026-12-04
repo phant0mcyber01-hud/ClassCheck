@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
@@ -26,29 +26,29 @@ export const DESIGN_VARIANTS: DesignMeta[] = [
   {
     id: "emerald",
     num: 1,
-    title: "Emerald Glass & Bento",
-    shortTitle: "1. Emerald SaaS",
-    subtitle: "Современный SaaS-стиль: изумрудные акценты, стекломорфизм и Bento-карточки",
+    title: "Royal Blue Glass & Bento",
+    shortTitle: "1. Cobalt Glass",
+    subtitle: "Современный SaaS-стиль: синие стеклянные акценты и Bento-карточки",
     audience: "Технологичная современная школа",
-    swatch: "from-emerald-500 to-teal-600",
+    swatch: "from-blue-600 to-sky-500",
   },
   {
     id: "academic",
     num: 2,
-    title: "Academic Navy & Gold",
+    title: "Academic Navy & Royal Blue",
     shortTitle: "2. Academic Navy",
-    subtitle: "Премиум-гимназия: тёмно-синий сайдбар, золотые акценты и строгая геометрия",
+    subtitle: "Премиум-гимназия: глубокий синий сайдбар, кристальные акценты и строгая геометрия",
     audience: "Классический лицей / руководство",
-    swatch: "from-[#0f2547] to-amber-500",
+    swatch: "from-[#0f2547] to-blue-500",
   },
   {
     id: "minimal",
     num: 3,
-    title: "Minimal Indigo & Air",
+    title: "Minimal Azure & Air",
     shortTitle: "3. Minimal Top-Nav",
-    subtitle: "Воздушный минимализм: верхняя панель-капсула вместо сайдбара и мягкие тени",
+    subtitle: "Воздушный минимализм: верхняя синяя панель-капсула и мягкие тени",
     audience: "Максимум ширины под таблицы",
-    swatch: "from-indigo-500 to-violet-600",
+    swatch: "from-blue-600 to-cyan-500",
   },
 ];
 
@@ -73,11 +73,9 @@ export function DesignVariantProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("classcheck-design-style", variant);
   }, [variant]);
 
-  return (
-    <DesignVariantContext.Provider value={{ variant, setVariant }}>
-      {children}
-    </DesignVariantContext.Provider>
-  );
+  const value = useMemo(() => ({ variant, setVariant }), [variant]);
+
+  return <DesignVariantContext.Provider value={value}>{children}</DesignVariantContext.Provider>;
 }
 
 export function useDesignVariant() {
@@ -88,10 +86,10 @@ export function DesignSwitcherBar({ showDemoLink = true }: { showDemoLink?: bool
   const { variant, setVariant } = useDesignVariant();
 
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/70 bg-white/90 px-3 py-2 text-xs shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="mr-1 inline-flex items-center gap-1.5 font-semibold text-slate-500 dark:text-slate-400">
-          <Palette className="h-3.5 w-3.5" />
+          <Palette className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
           <span>Стиль дизайна:</span>
         </span>
         {DESIGN_VARIANTS.map((v) => {
@@ -104,8 +102,8 @@ export function DesignSwitcherBar({ showDemoLink = true }: { showDemoLink?: bool
               className={cn(
                 "sm gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all",
                 active
-                  ? "border-slate-900 bg-slate-900 text-white shadow-sm hover:bg-slate-800 dark:border-white dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
+                  ? "border-blue-600 bg-blue-600 text-white shadow-sm hover:bg-blue-700 dark:border-blue-500 dark:bg-blue-600"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-blue-50/70 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700",
               )}
             >
               <span className={cn("h-2.5 w-2.5 rounded-full bg-gradient-to-br", v.swatch)} />
@@ -118,7 +116,7 @@ export function DesignSwitcherBar({ showDemoLink = true }: { showDemoLink?: bool
       {showDemoLink && (
         <Link
           to="/demo"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 font-semibold text-slate-700 no-underline transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 font-semibold text-blue-700 no-underline transition hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60"
         >
           <Presentation className="h-3.5 w-3.5" />
           <span>Презентация для заказчика</span>
@@ -156,11 +154,22 @@ export function useScreenSize(): ScreenSize {
   const [size, setSize] = useState<ScreenSize>(measureScreen);
 
   useEffect(() => {
-    const update = () => setSize(measureScreen());
+    const update = () => {
+      const next = measureScreen();
+      setSize((prev) =>
+        prev.width === next.width &&
+        prev.isPhone === next.isPhone &&
+        prev.isCompact === next.isCompact &&
+        prev.isMobileNav === next.isMobileNav &&
+        prev.isTouchDevice === next.isTouchDevice
+          ? prev
+          : next,
+      );
+    };
     update();
-    window.addEventListener("resize", update);
-    window.addEventListener("orientationchange", update);
-    window.visualViewport?.addEventListener("resize", update);
+    window.addEventListener("resize", update, { passive: true });
+    window.addEventListener("orientationchange", update, { passive: true });
+    window.visualViewport?.addEventListener("resize", update, { passive: true });
     return () => {
       window.removeEventListener("resize", update);
       window.removeEventListener("orientationchange", update);
@@ -176,7 +185,7 @@ export function PageTransition({ children, className }: { children: ReactNode; c
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: "easeOut" }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
       className={cn("space-y-5", className)}
     >
       {children}
@@ -185,12 +194,12 @@ export function PageTransition({ children, className }: { children: ReactNode; c
 }
 
 const AVATAR_GRADIENTS = [
-  "from-blue-600 to-indigo-600",
+  "from-blue-600 to-blue-800",
   "from-sky-500 to-blue-700",
-  "from-amber-500 to-orange-600",
-  "from-violet-500 to-purple-600",
-  "from-rose-500 to-pink-600",
   "from-cyan-500 to-blue-600",
+  "from-blue-500 to-sky-700",
+  "from-slate-600 to-blue-700",
+  "from-blue-700 to-sky-600",
 ];
 
 function initialsOf(name: string): string {
@@ -224,9 +233,7 @@ export function Avatar({
   const adminGradient =
     variant === "academic"
       ? "from-[#1e3a8a] to-[#2563eb] ring-blue-300/80"
-      : variant === "minimal"
-        ? "from-indigo-500 to-violet-600"
-        : "from-blue-600 to-sky-600";
+      : "from-blue-600 to-sky-500 ring-blue-200/80";
 
   const gradient =
     role === "admin" || role === "developer" ? adminGradient : AVATAR_GRADIENTS[hashName(name)];
@@ -262,64 +269,40 @@ export function MagicKpiCard({
 }) {
   const { variant } = useDesignVariant();
 
-  const neutralAccent =
-    variant === "academic"
-      ? "from-blue-900 via-blue-600 to-sky-400"
-      : variant === "minimal"
-        ? "from-indigo-500 via-violet-400 to-transparent"
-        : "from-blue-600/70 via-sky-500/50 to-transparent";
-
   const tones = {
     neutral: {
-      top: neutralAccent,
-      left: variant === "academic" ? "border-l-4 border-l-blue-700 dark:border-l-blue-500" : "",
-      icon:
-        variant === "academic"
-          ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-          : variant === "minimal"
-            ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300"
-            : "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-      ring:
-        variant === "academic"
-          ? "ring-blue-600/35 border-blue-600"
-          : variant === "minimal"
-            ? "ring-indigo-500/35 border-indigo-500"
-            : "ring-blue-500/40 border-blue-500",
+      top: "from-blue-600 via-sky-500 to-transparent",
+      icon: "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300",
+      ring: "ring-blue-500/35 border-blue-500 bg-blue-50/35 dark:bg-blue-950/30",
     },
     emerald: {
       top: "from-emerald-500 via-teal-400 to-transparent",
-      left: "border-l-4 border-l-emerald-600 dark:border-l-emerald-500",
       icon: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-      ring: "ring-emerald-500/40 border-emerald-500",
+      ring: "ring-emerald-500/35 border-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/25",
     },
     amber: {
       top: "from-amber-500 via-orange-400 to-transparent",
-      left: "border-l-4 border-l-amber-500 dark:border-l-amber-400",
       icon: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
-      ring: "ring-amber-500/40 border-amber-500",
+      ring: "ring-amber-500/35 border-amber-500 bg-amber-50/30 dark:bg-amber-950/25",
     },
     rose: {
       top: "from-rose-500 via-pink-400 to-transparent",
-      left: "border-l-4 border-l-rose-600 dark:border-l-rose-500",
       icon: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
-      ring: "ring-rose-500/40 border-rose-500",
+      ring: "ring-rose-500/35 border-rose-500 bg-rose-50/30 dark:bg-rose-950/25",
     },
     slate: {
       top: "from-slate-400 via-slate-300 to-transparent",
-      left: "border-l-4 border-l-slate-400 dark:border-l-slate-500",
       icon: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-      ring: "ring-slate-400/40 border-slate-500",
+      ring: "ring-blue-400/35 border-blue-400",
     },
   };
   const t = tones[tone];
   const Comp = onClick ? motion.button : motion.div;
 
   const shapeClass =
-    variant === "academic"
-      ? cn("rounded-md border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900", t.left)
-      : variant === "minimal"
-        ? "rounded-[20px] border border-transparent bg-white shadow-[0_8px_28px_-8px_rgba(79,70,229,0.12)] dark:border-slate-800 dark:bg-slate-900"
-        : "rounded-xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/85";
+    variant === "minimal"
+      ? "rounded-2xl border border-slate-200/70 bg-white shadow-[0_10px_28px_-10px_rgba(37,99,235,0.14)] dark:border-slate-800 dark:bg-[#0b1428]"
+      : "rounded-xl border border-slate-200/90 bg-white/95 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-[#0b1428]/95";
 
   return (
     <Comp
@@ -330,33 +313,26 @@ export function MagicKpiCard({
       className={cn(
         "group relative block w-full overflow-hidden p-4 text-left transition-colors",
         shapeClass,
-        onClick && "cursor-pointer hover:border-slate-300 hover:bg-slate-50/80 dark:hover:border-slate-700 dark:hover:bg-slate-800/80",
+        onClick && "cursor-pointer hover:border-blue-300 hover:bg-blue-50/30 dark:hover:border-blue-700 dark:hover:bg-[#111d38]",
         active && cn("ring-2", t.ring),
       )}
     >
-      {variant !== "academic" && (
-        <span
-          className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r opacity-75 transition-opacity group-hover:opacity-100",
-            t.top,
-          )}
-        />
-      )}
+      <span
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r transition-opacity",
+          active ? "opacity-100" : "opacity-60 group-hover:opacity-100",
+          t.top,
+        )}
+      />
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</div>
+        <div className="min-w-0">
+          <div className="truncate text-xs font-medium text-slate-500 dark:text-slate-400">{label}</div>
           <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-white">
             {value}
           </div>
           {subtitle && <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{subtitle}</div>}
         </div>
-        <span
-          className={cn(
-            "inline-flex h-9 w-9 shrink-0 items-center justify-center",
-            variant === "minimal" ? "rounded-2xl" : variant === "academic" ? "rounded-md" : "rounded-lg",
-            t.icon,
-          )}
-        >
+        <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", t.icon)}>
           {icon}
         </span>
       </div>

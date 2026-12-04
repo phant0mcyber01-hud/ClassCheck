@@ -1,43 +1,134 @@
-// Edge Function: управление сотрудниками (только для завуча)
+// Edge Function: управление сотрудниками (только для завуча и разработчика)
 // POST { action: "create", email, password, full_name, role }
 // POST { action: "set_active", user_id, is_active }
 // POST { action: "reset_password", user_id, password }
-//
-// Создание пользователей требует service_role-ключа, поэтому выполняется на сервере.
+// POST { action: "set_role", user_id, role }
+// POST { action: "bulk_create", items: [...] }
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN") || "*";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
+
+const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
+  auth: { persistSession: false },
+});
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": allowedOrigin,
+  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  ...(allowedOrigin !== "*" ? { Vary: "Origin" } : {}),
+  ...(ALLOWED_ORIGIN !== "*" ? { Vary: "Origin" } : {}),
 };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const BULK_BATCH_SIZE = 5;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    },
   });
+}
+
+function normalizeRole(rawRole: unknown, callerRole: string): "teacher" | "admin" | "developer" {
+  if (rawRole === "developer" && callerRole === "developer") return "developer";
+  if (rawRole === "admin") return "admin";
+  return "teacher";
+}
+
+async function getTargetUser(userId: string) {
+  if (!UUID_RE.test(userId)) return null;
+  const { data } = await admin
+    .from("users")
+    .select("id, school_id, role")
+    .eq("id", userId)
+    .single();
+  return data;
+}
+
+async function createSingleStaff(
+  callerSchoolId: string,
+  callerRole: string,
+  raw: Record<string, unknown>,
+): Promise<{
+  full_name: string;
+  email: string;
+  ok: boolean;
+  id?: string;
+  error?: string;
+}> {
+  const fullName = String(raw.full_name ?? "").trim();
+  const email = String(raw.email ?? "").trim().toLowerCase();
+  const password = String(raw.password ?? "");
+  const role = normalizeRole(raw.role, callerRole);
+
+  if (!email || !email.includes("@") || password.length < 8 || !fullName || fullName.length > 120) {
+    return {
+      full_name: fullName || "—",
+      email,
+      ok: false,
+      error: "Некорректный email, ФИО (до 120 символов) или пароль короче 8 символов",
+    };
+  }
+
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName },
+  });
+  if (error || !created.user) {
+    return {
+      full_name: fullName,
+      email,
+      ok: false,
+      error: error?.message ?? "Ошибка создания учётной записи",
+    };
+  }
+
+  const { error: insertError } = await admin.from("users").insert({
+    id: created.user.id,
+    school_id: callerSchoolId,
+    full_name: fullName,
+    email,
+    role,
+  });
+  if (insertError) {
+    await admin.auth.admin.deleteUser(created.user.id);
+    return {
+      full_name: fullName,
+      email,
+      ok: false,
+      error: insertError.message,
+    };
+  }
+
+  return {
+    full_name: fullName,
+    email,
+    ok: true,
+    id: created.user.id,
+  };
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
 
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
   const authHeader = req.headers.get("Authorization") ?? "";
-  const userClient = createClient(url, anonKey, {
+  if (!authHeader) return json({ error: "UNAUTHORIZED" }, 401);
+
+  const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     global: { headers: { Authorization: authHeader } },
   });
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-  // Проверяем, что вызывающий — активный завуч или разработчик
   const { data: authData, error: authError } = await userClient.auth.getUser();
   if (authError || !authData.user) return json({ error: "UNAUTHORIZED" }, 401);
 
@@ -57,58 +148,17 @@ Deno.serve(async (req) => {
     return json({ error: "BAD_REQUEST" }, 400);
   }
 
-  const getTargetUser = async (userId: string) => {
-    const { data } = await admin
-      .from("users")
-      .select("id, school_id, role")
-      .eq("id", userId)
-      .single();
-    return data;
-  };
-
   switch (body.action) {
     case "create": {
-      const email = String(body.email ?? "").trim().toLowerCase();
-      const password = String(body.password ?? "");
-      const fullName = String(body.full_name ?? "").trim();
-      const role =
-        body.role === "developer" && caller.role === "developer"
-          ? "developer"
-          : body.role === "admin"
-            ? "admin"
-            : "teacher";
-      if (!email || !email.includes("@") || password.length < 8 || !fullName || fullName.length > 120) {
-        return json(
-          { error: "VALIDATION", message: "Укажите корректный email, ФИО (до 120 символов) и пароль не короче 8 символов" },
-          400,
-        );
-      }
-
-      const { data: created, error } = await admin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: fullName },
-      });
-      if (error || !created.user) return json({ error: "CREATE_FAILED", message: error?.message }, 400);
-
-      const { error: insertError } = await admin.from("users").insert({
-        id: created.user.id,
-        school_id: caller.school_id,
-        full_name: fullName,
-        email,
-        role,
-      });
-      if (insertError) {
-        await admin.auth.admin.deleteUser(created.user.id);
-        return json({ error: "CREATE_FAILED", message: insertError.message }, 400);
-      }
-      return json({ id: created.user.id });
+      const outcome = await createSingleStaff(caller.school_id, caller.role, body);
+      if (!outcome.ok) return json({ error: "CREATE_FAILED", message: outcome.error }, 400);
+      return json({ id: outcome.id });
     }
 
     case "set_active": {
       const userId = String(body.user_id ?? "");
       const isActive = Boolean(body.is_active);
+      if (!UUID_RE.test(userId)) return json({ error: "VALIDATION", message: "Некорректный ID сотрудника" }, 400);
       if (userId === caller.id) return json({ error: "CANNOT_DEMOTE_SELF" }, 400);
       const target = await getTargetUser(userId);
       if (!target || target.school_id !== caller.school_id) return json({ error: "FORBIDDEN" }, 403);
@@ -121,7 +171,6 @@ Deno.serve(async (req) => {
 
       const { error } = await admin.from("users").update({ is_active: isActive }).eq("id", userId);
       if (error) return json({ error: "UPDATE_FAILED", message: error.message }, 400);
-      // Деактивированный сотрудник не может войти в систему и обновлять токен
       const { error: banError } = await admin.auth.admin.updateUserById(userId, {
         ban_duration: isActive ? "none" : "876000h",
       });
@@ -132,6 +181,7 @@ Deno.serve(async (req) => {
     case "reset_password": {
       const userId = String(body.user_id ?? "");
       const password = String(body.password ?? "");
+      if (!UUID_RE.test(userId)) return json({ error: "VALIDATION", message: "Некорректный ID сотрудника" }, 400);
       if (password.length < 8) return json({ error: "VALIDATION", message: "Пароль не короче 8 символов" }, 400);
       const target = await getTargetUser(userId);
       if (!target || target.school_id !== caller.school_id) return json({ error: "FORBIDDEN" }, 403);
@@ -149,6 +199,7 @@ Deno.serve(async (req) => {
     case "set_role": {
       const userId = String(body.user_id ?? "");
       const nextRole = String(body.role ?? "");
+      if (!UUID_RE.test(userId)) return json({ error: "VALIDATION", message: "Некорректный ID сотрудника" }, 400);
       if (!["teacher", "admin", "developer"].includes(nextRole)) {
         return json({ error: "VALIDATION", message: "Недопустимая роль" }, 400);
       }
@@ -183,68 +234,16 @@ Deno.serve(async (req) => {
         error?: string;
       }> = [];
 
-      for (const raw of rawItems) {
-        const item = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-        const fullName = String(item.full_name ?? "").trim();
-        const email = String(item.email ?? "").trim().toLowerCase();
-        const password = String(item.password ?? "");
-        const role =
-          item.role === "developer" && caller.role === "developer"
-            ? "developer"
-            : item.role === "admin"
-              ? "admin"
-              : "teacher";
-
-        if (!email || !email.includes("@") || password.length < 8 || !fullName || fullName.length > 120) {
-          results.push({
-            full_name: fullName || "—",
-            email,
-            ok: false,
-            error: "Некорректный email, ФИО (до 120 символов) или пароль короче 8 символов",
-          });
-          continue;
-        }
-
-        const { data: created, error } = await admin.auth.admin.createUser({
-          email,
-          password,
-          email_confirm: true,
-          user_metadata: { full_name: fullName },
-        });
-        if (error || !created.user) {
-          results.push({
-            full_name: fullName,
-            email,
-            ok: false,
-            error: error?.message ?? "Ошибка создания учётной записи",
-          });
-          continue;
-        }
-
-        const { error: insertError } = await admin.from("users").insert({
-          id: created.user.id,
-          school_id: caller.school_id,
-          full_name: fullName,
-          email,
-          role,
-        });
-        if (insertError) {
-          await admin.auth.admin.deleteUser(created.user.id);
-          results.push({
-            full_name: fullName,
-            email,
-            ok: false,
-            error: insertError.message,
-          });
-          continue;
-        }
-
-        results.push({
-          full_name: fullName,
-          email,
-          ok: true,
-          id: created.user.id,
-        });
+      // Батчи по 5 параллельных запросов ускоряют массовый импорт без перегрузки Auth API
+      for (let i = 0; i < rawItems.length; i += BULK_BATCH_SIZE) {
+        const chunk = rawItems.slice(i, i + BULK_BATCH_SIZE);
+        const batchResults = await Promise.all(
+          chunk.map((raw) => {
+            const item = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+            return createSingleStaff(caller.school_id, caller.role, item);
+          }),
+        );
+        results.push(...batchResults);
       }
 
       const createdCount = results.filter((r) => r.ok).length;

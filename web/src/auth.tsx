@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import type { Profile, School } from "./types";
@@ -20,7 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [school, setSchool] = useState<School | null>(null);
 
-  async function loadProfile(s: Session | null) {
+  const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) {
       setProfile(null);
       setSchool(null);
@@ -28,12 +28,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      const { data: p } = await supabase.from("users").select("*").eq("id", s.user.id).maybeSingle();
-      setProfile(p as Profile | null);
-      if (p?.school_id) {
-        const { data: sc } = await supabase.from("schools").select("*").eq("id", p.school_id).maybeSingle();
-        setSchool(sc as School | null);
+      // Загружаем профиль и школу одним запросом без последовательного waterfall
+      const { data: joined } = await supabase
+        .from("users")
+        .select("*, school:schools(*)")
+        .eq("id", s.user.id)
+        .maybeSingle();
+
+      if (joined) {
+        const { school: embeddedSchool, ...profileFields } = joined as Profile & {
+          school?: School | School[] | null;
+        };
+        const resolvedSchool = Array.isArray(embeddedSchool)
+          ? (embeddedSchool[0] ?? null)
+          : (embeddedSchool ?? null);
+        setProfile(profileFields);
+        if (resolvedSchool) {
+          setSchool(resolvedSchool);
+        } else if (profileFields.school_id) {
+          const { data: sc } = await supabase
+            .from("schools")
+            .select("*")
+            .eq("id", profileFields.school_id)
+            .maybeSingle();
+          setSchool(sc as School | null);
+        } else {
+          setSchool(null);
+        }
       } else {
+        setProfile(null);
         setSchool(null);
       }
     } catch {
@@ -42,42 +65,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
-      loadProfile(data.session);
+      void loadProfile(data.session);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
         setLoading(true);
-        loadProfile(s);
+        void loadProfile(s);
       }
     });
     return () => sub.subscription.unsubscribe();
+  }, [loadProfile]);
+
+  const schoolId = profile?.school_id ?? null;
+
+  const reloadSchool = useCallback(async () => {
+    if (!schoolId) return;
+    const { data } = await supabase.from("schools").select("*").eq("id", schoolId).maybeSingle();
+    setSchool(data as School | null);
+  }, [schoolId]);
+
+  const signOut = useCallback(async () => {
+    try {
+      sessionStorage.removeItem("classcheck_pending_login_errors");
+    } catch {
+      // ignore storage errors
+    }
+    await supabase.auth.signOut();
   }, []);
 
-  const value: AuthState = {
-    loading,
-    session,
-    profile,
-    school,
-    reloadSchool: async () => {
-      if (!profile?.school_id) return;
-      const { data } = await supabase.from("schools").select("*").eq("id", profile.school_id).maybeSingle();
-      setSchool(data as School | null);
-    },
-    signOut: async () => {
-      try {
-        sessionStorage.removeItem("classcheck_pending_login_errors");
-      } catch {
-        // ignore storage errors
-      }
-      await supabase.auth.signOut();
-    },
-  };
+  const value = useMemo<AuthState>(
+    () => ({
+      loading,
+      session,
+      profile,
+      school,
+      reloadSchool,
+      signOut,
+    }),
+    [loading, session, profile, school, reloadSchool, signOut],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

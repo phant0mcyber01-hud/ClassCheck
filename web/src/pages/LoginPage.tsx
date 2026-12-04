@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle, Eye, EyeOff, KeyRound, Loader2, Lock, LogIn, Mail, Moon, ShieldCheck, Sun } from "lucide-react";
-import { cn, useDesignVariant } from "../components/ui";
+import { cn } from "../components/ui";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
 import { humanError, maskEmail, detectIosInAppBrowser } from "../utils";
@@ -15,7 +15,6 @@ export default function LoginPage({
   theme?: "light" | "dark";
   onToggleTheme?: () => void;
 }) {
-  const { variant } = useDesignVariant();
   const iosInApp = detectIosInAppBrowser();
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [email, setEmail] = useState("");
@@ -76,20 +75,15 @@ export default function LoginPage({
     setBusy(false);
   }
 
-  const badgeGradient =
-    variant === "minimal"
-      ? "from-indigo-500 to-violet-600"
-      : "from-[#0f2547] via-[#1e3a8a] to-[#2563eb]";
+  const badgeGradient = "from-[#0f2547] via-[#1d4ed8] to-[#3b82f6]";
 
   const glowColor =
-    variant === "minimal"
-      ? "from-indigo-400/25 via-violet-300/20 to-sky-400/20 dark:from-indigo-500/20 dark:via-violet-500/15 dark:to-sky-500/10"
-      : "from-blue-600/25 via-sky-400/20 to-indigo-500/15 dark:from-blue-500/20 dark:via-indigo-500/15 dark:to-sky-500/10";
+    "from-blue-600/25 via-sky-400/20 to-blue-500/15 dark:from-blue-500/20 dark:via-sky-500/15 dark:to-blue-600/10";
 
-  const topLine = variant === "minimal" ? "via-indigo-500" : "via-blue-600";
+  const topLine = "via-blue-600";
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-slate-50 p-4 sm:p-6 dark:bg-slate-950">
+    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-slate-50 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-6 dark:bg-[#020617]">
       <div className="bg-grid-pattern pointer-events-none absolute inset-0 opacity-70" />
       {onToggleTheme && (
         <button
@@ -97,7 +91,7 @@ export default function LoginPage({
           onClick={onToggleTheme}
           aria-label={theme === "light" ? "Включить тёмную тему" : "Включить светлую тему"}
           title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
-          className="sm fixed right-4 top-4 z-20 h-9 w-9 rounded-full bg-white/90 p-0 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200"
+          className="sm fixed right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 h-10 w-10 rounded-full bg-white/90 p-0 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-[#0b1428]/90 dark:text-slate-200"
         >
           {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
         </button>
@@ -114,10 +108,7 @@ export default function LoginPage({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.32, ease: "easeOut" }}
         onSubmit={submit}
-        className={cn(
-          "relative z-10 w-full max-w-[430px] border border-blue-200/80 bg-white/95 p-6 shadow-xl backdrop-blur-md sm:p-7 dark:border-slate-700/80 dark:bg-slate-900/95 dark:shadow-2xl dark:shadow-blue-950/40",
-          variant === "minimal" ? "rounded-3xl" : "rounded-lg",
-        )}
+        className="relative z-10 w-full max-w-[430px] rounded-2xl border border-blue-200/80 bg-white/95 p-6 shadow-xl shadow-blue-950/5 backdrop-blur-md sm:p-7 dark:border-slate-800 dark:bg-[#0b1428]/95 dark:shadow-2xl dark:shadow-blue-950/50"
       >
         <span
           className={cn(
@@ -129,8 +120,7 @@ export default function LoginPage({
         <div className="mb-6 flex flex-col items-center text-center">
           <span
             className={cn(
-              "mb-3 inline-flex h-12 w-12 items-center justify-center bg-gradient-to-br text-white shadow-sm",
-              variant === "minimal" ? "rounded-2xl" : "rounded-lg",
+              "mb-3 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-md shadow-blue-600/25",
               badgeGradient,
             )}
           >
@@ -225,7 +215,7 @@ export default function LoginPage({
             </motion.div>
           )}
 
-          <button className="primary w-full py-2.5 text-sm font-semibold" disabled={busy}>
+          <button className="primary min-h-[48px] w-full py-3 text-sm font-semibold" disabled={busy}>
             {busy ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />

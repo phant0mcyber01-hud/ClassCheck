@@ -34,5 +34,9 @@ supabase/.branches/
 # Netlify
 .netlify/
 
-# Local presentation exports
+# Local presentation & video artifacts
 telegram_presentation/
+promo-video/out/
+presentation/*.pdf
+presentation/*.pptx
+builds/

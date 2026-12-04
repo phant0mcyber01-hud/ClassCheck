@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import {
   CheckCircle2,
@@ -99,14 +99,16 @@ export default function StaffPage() {
     }
   }
 
-  const filtered = staff.filter((s) => {
+  const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return true;
-    if (s.full_name.toLowerCase().includes(q)) return true;
-    return !maskPii && (s.email ?? "").toLowerCase().includes(q);
-  });
+    return staff.filter((s) => {
+      if (!q) return true;
+      if (s.full_name.toLowerCase().includes(q)) return true;
+      return !maskPii && (s.email ?? "").toLowerCase().includes(q);
+    });
+  }, [staff, search, maskPii]);
 
-  const activeCount = staff.filter((s) => s.is_active).length;
+  const activeCount = useMemo(() => staff.filter((s) => s.is_active).length, [staff]);
 
   return (
     <PageTransition>

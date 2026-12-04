@@ -422,6 +422,7 @@ export default function CheckInPage() {
       if (error) throw new Error(translateRpcError(error.message));
 
       await loadToday();
+      navigator.vibrate?.(15);
       const okText = eventType === "check_in" ? "Приход на работу зафиксирован" : "Уход с работы зафиксирован";
       setActionSuccess(okText);
       void logTelemetry({
@@ -483,7 +484,7 @@ export default function CheckInPage() {
         )}
 
         {/* Устройство и биометрия */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/75 p-3.5 dark:border-blue-900/70 dark:bg-blue-950/35">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200/90 bg-blue-50/80 p-3.5 dark:border-blue-900/70 dark:bg-blue-950/35">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm">
               <Smartphone className="h-4 w-4" />
@@ -630,7 +631,7 @@ export default function CheckInPage() {
             type="button"
             disabled={!canAct || isInside}
             onClick={() => handleMark("check_in")}
-            className="primary h-14 text-base font-semibold"
+            className="primary h-14 rounded-xl text-base font-semibold"
           >
             {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogIn className="h-5 w-5" />}
             Пришел на работу
@@ -640,7 +641,7 @@ export default function CheckInPage() {
             type="button"
             disabled={!canAct || !isInside}
             onClick={() => handleMark("check_out")}
-            className="h-14 border-2 border-slate-300 bg-white text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800"
+            className="h-14 rounded-xl border-2 border-slate-300 bg-white text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#0b1428] dark:text-white dark:hover:bg-[#111d38]"
           >
             {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogOut className="h-5 w-5" />}
             Ушел с работы

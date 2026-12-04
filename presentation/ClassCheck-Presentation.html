@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClassCheck — Школьный Табель | Презентация продукта</title>
+  <style>
+    /* ===========================================
+       FIXED 16:9 STAGE: MANDATORY BASE STYLES
+       Include this ENTIRE file in every presentation.
+       Slides are authored at 1920x1080 and scaled as a whole.
+       =========================================== */
+
+    /* 1. Lock the browser viewport */
+    html,
+    body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: var(--stage-bg, #020617);
+    }
+
+    /* 2. Full-window deck viewport */
+    .deck-viewport {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background: var(--stage-bg, #020617);
+    }
+
+    /* 3. Fixed 16:9 design canvas.
+       JavaScript sets transform: translate(...) scale(...). */
+    .deck-stage {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        transform-origin: 0 0;
+        background: var(--slide-bg, #030816);
+    }
+
+    /* 4. Slides stack inside the fixed stage.
+       Content must be laid out at 1920x1080, not reflowed per device. */
+    .slide {
+        position: absolute;
+        inset: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        display: block;
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+        background: var(--slide-bg, #030816);
+        transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide.active,
+    .slide.visible {
+        visibility: visible;
+        opacity: 1;
+        pointer-events: auto;
+        z-index: 1;
+    }
+
+    /* 5. Keep media inside authored slide bounds */
+    img,
+    video,
+    canvas,
+    svg {
+        max-width: 100%;
+        max-height: 100%;
+    }
+
+    /* 6. Presentation chrome stays outside the slide design system */
+    .deck-controls {
+        position: fixed;
+        left: 50%;
+        bottom: 22px;
+        transform: translateX(-50%);
+        z-index: 1000;
+    }
+
+    /* 7. Print one fixed-size slide per page */
+    @page {
+        size: 1920px 1080px;
+        margin: 0;
+    }
+
+    @media print {
+        html,
+        body {
+            width: 1920px;
+            height: auto;
+            overflow: visible;
+            background: #030816;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        .deck-viewport {
+            position: static;
+            overflow: visible;
+            background: none;
+        }
+
+        .deck-stage {
+            position: static;
+            width: auto;
+            height: auto;
+            transform: none !important;
+            background: none;
+        }
+
+        .slide {
+            position: relative;
+            display: block !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            pointer-events: auto !important;
+            width: 1920px;
+            height: 1080px;
+            break-after: page;
+            page-break-after: always;
+        }
+
+        .slide:last-child {
+            break-after: auto;
+            page-break-after: auto;
+        }
+
+        .deck-controls,
+        .deck-progress,
+        .deck-overview {
+            display: none !important;
+        }
+    }
+
+    /* 8. Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.2s !important;
+        }
+    }
+
+    /* === DESIGN SYSTEM: ACADEMIC NAVY & EDITORIAL CRISP WHITE === */
+    :root {
+        --stage-bg: #020617;
+        --navy-deep: #030816;
+        --navy-surface: #0b1428;
+        --navy-elevated: #111d38;
+        --navy-border: rgba(148, 163, 184, 0.18);
+        --light-bg: #f8fafc;
+        --light-surface: #ffffff;
+        --light-border: #e2e8f0;
+        --ink-dark: #0f172a;
+        --ink-muted: #475569;
+        --ink-light: #f8fafc;
+        --ink-light-muted: #94a3b8;
+        --blue: #2563eb;
+        --blue-bright: #38bdf8;
+        --blue-soft: #93c5fd;
+        --emerald: #10b981;
+        --emerald-soft: #34d399;
+        --font-head: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+        --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+        --font-mono: "Consolas", "Cascadia Mono", monospace;
+    }
+
+    * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+    }
+
+    .slide-shell {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        padding: 74px 96px 68px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        font-family: var(--font-body);
+    }
+
+    .theme-dark {
+        background:
+            radial-gradient(ellipse 1100px 680px at 84% 10%, rgba(37, 99, 235, 0.26), transparent 68%),
+            radial-gradient(ellipse 840px 560px at 14% 92%, rgba(56, 189, 248, 0.12), transparent 68%),
+            var(--navy-deep);
+        color: var(--ink-light);
+    }
+
+    .theme-dark::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(148, 163, 184, 0.11) 1px, transparent 1px);
+        background-size: 32px 32px;
+        pointer-events: none;
+    }
+
+    .theme-light {
+        background:
+            radial-gradient(ellipse 980px 620px at 90% 8%, rgba(59, 130, 246, 0.09), transparent 65%),
+            radial-gradient(ellipse 860px 520px at 10% 90%, rgba(16, 185, 129, 0.07), transparent 65%),
+            var(--light-bg);
+        color: var(--ink-dark);
+    }
+
+    .theme-light::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+        background-size: 28px 28px;
+        pointer-events: none;
+    }
+
+    .slide-content-layer {
+        position: relative;
+        z-index: 2;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    .slide-topbar,
+    .slide-footer {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 16px;
+        border-radius: 9999px;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+    }
+
+    .theme-dark .kicker {
+        background: rgba(15, 37, 71, 0.85);
+        border: 1px solid rgba(59, 130, 246, 0.35);
+        color: var(--blue-soft);
+    }
+
+    .theme-light .kicker {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1d4ed8;
+    }
+
+    .brand-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+    }
+
+    .theme-dark .brand-chip { color: #cbd5e1; }
+    .theme-light .brand-chip { color: #334155; }
+
+    .slide-title {
+        font-family: var(--font-head);
+        font-size: 56px;
+        font-weight: 700;
+        line-height: 1.08;
+        letter-spacing: -0.02em;
+        margin-top: 20px;
+    }
+
+    .slide-subtitle {
+        font-size: 23px;
+        line-height: 1.45;
+        margin-top: 14px;
+        max-width: 1120px;
+    }
+
+    .theme-dark .slide-subtitle { color: var(--ink-light-muted); }
+    .theme-light .slide-subtitle { color: var(--ink-muted); }
+
+    .slide-footer {
+        font-size: 14px;
+        font-weight: 600;
+        padding-top: 16px;
+    }
+
+    .theme-dark .slide-footer { color: #64748b; }
+    .theme-light .slide-footer { color: #64748b; }
+
+    /* Reveal stagger inside active slide */
+    .reveal {
+        opacity: 0;
+        transform: translateY(20px);
+        transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .slide.active .reveal {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    .slide.active .reveal.d1 { transition-delay: 0.08s; }
+    .slide.active .reveal.d2 { transition-delay: 0.16s; }
+    .slide.active .reveal.d3 { transition-delay: 0.24s; }
+    .slide.active .reveal.d4 { transition-delay: 0.32s; }
+
+    /* === COMPONENT PATTERNS === */
+    .dark-card {
+        background: rgba(11, 20, 40, 0.92);
+        border: 1px solid var(--navy-border);
+        border-radius: 22px;
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
+    }
+
+    .light-card {
+        background: var(--light-surface);
+        border: 1px solid var(--light-border);
+        border-radius: 22px;
+        box-shadow: 0 22px 55px rgba(15, 23, 42, 0.07);
+    }
+
+    .icon-badge {
+        width: 54px;
+        height: 54px;
+        border-radius: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    /* === SLIDE 1: HERO === */
+    .hero-grid {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 64px;
+        align-items: center;
+        margin-top: 12px;
+    }
+
+    .hero-title {
+        font-family: var(--font-head);
+        font-size: 74px;
+        font-weight: 700;
+        line-height: 1.04;
+        letter-spacing: -0.025em;
+        color: #ffffff;
+    }
+
+    .hero-title span {
+        color: #60a5fa;
+    }
+
+    .hero-desc {
+        margin-top: 26px;
+        font-size: 25px;
+        line-height: 1.5;
+        color: #cbd5e1;
+        max-width: 780px;
+    }
+
+    .hero-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-top: 38px;
+    }
+
+    .hero-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 13px 22px;
+        border-radius: 14px;
+        background: rgba(15, 29, 58, 0.9);
+        border: 1px solid rgba(59, 130, 246, 0.35);
+        font-size: 17px;
+        font-weight: 600;
+        color: #e2e8f0;
+    }
+
+    .hero-stage-card {
+        position: relative;
+        height: 670px;
+        border-radius: 28px;
+        padding: 28px;
+        background: linear-gradient(155deg, rgba(15, 29, 58, 0.94), rgba(6, 17, 40, 0.98));
+        border: 1px solid rgba(59, 130, 246, 0.3);
+        box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55);
+        overflow: hidden;
+    }
+
+    /* === SLIDE 2: PROBLEM SPLIT === */
+    .problem-grid {
+        display: grid;
+        grid-template-columns: 0.85fr 1.15fr;
+        gap: 48px;
+        align-items: stretch;
+        margin-top: 36px;
+    }
+
+    .stat-hero-card {
+        border-radius: 26px;
+        padding: 52px 46px;
+        background: linear-gradient(145deg, #0f172a 0%, #1e3a8a 100%);
+        color: #ffffff;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        box-shadow: 0 30px 70px rgba(15, 23, 42, 0.18);
+    }
+
+    .stat-big {
+        font-family: var(--font-head);
+        font-size: 108px;
+        font-weight: 700;
+        line-height: 0.95;
+        color: #38bdf8;
+    }
+
+    .pain-list {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+    }
+
+    .pain-item {
+        padding: 30px 32px;
+        display: flex;
+        align-items: flex-start;
+        gap: 24px;
+    }
+
+    /* === SLIDE 3: 3-STEP FLOW === */
+    .flow-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 32px;
+        margin-top: 46px;
+        position: relative;
+    }
+
+    .flow-card {
+        padding: 40px 36px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 500px;
+    }
+
+    .step-num {
+        font-family: var(--font-head);
+        font-size: 56px;
+        font-weight: 700;
+        color: #38bdf8;
+        line-height: 1;
+    }
+
+    /* === SLIDE 4: GEOFENCE MAP === */
+    .geo-grid {
+        display: grid;
+        grid-template-columns: 1.12fr 0.88fr;
+        gap: 44px;
+        align-items: center;
+        margin-top: 32px;
+    }
+
+    .map-frame {
+        border-radius: 26px;
+        padding: 24px;
+        background: #0b1428;
+        border: 1px solid rgba(59, 130, 246, 0.28);
+        box-shadow: 0 32px 75px rgba(15, 23, 42, 0.18);
+        color: #f8fafc;
+    }
+
+    /* === SLIDE 5: REALTIME MONITOR === */
+    .monitor-frame {
+        margin-top: 28px;
+        border-radius: 22px;
+        padding: 26px 30px;
+        background: #0b1428;
+        border: 1px solid rgba(59, 130, 246, 0.25);
+        box-shadow: 0 35px 80px rgba(0, 0, 0, 0.55);
+    }
+
+    .kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 16px;
+        margin-bottom: 22px;
+    }
+
+    .kpi-box {
+        border-radius: 14px;
+        padding: 18px 20px;
+        background: #061022;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .monitor-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 17px;
+    }
+
+    .monitor-table th {
+        text-align: left;
+        padding: 14px 18px;
+        font-size: 13px;
+        letter-spacing: 0.06em;
+        color: #94a3b8;
+        background: #111c34;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    .monitor-table td {
+        padding: 15px 18px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+        color: #f8fafc;
+    }
+
+    /* === SLIDE 6: 3 PLATFORMS === */
+    .platform-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 30px;
+        margin-top: 38px;
+    }
+
+    .platform-card {
+        padding: 38px 34px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 540px;
+    }
+
+    /* === SLIDE 7: 5-MIN LAUNCH === */
+    .launch-grid {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 36px;
+        margin-top: 34px;
+    }
+
+    .role-row {
+        padding: 22px 24px;
+        border-radius: 16px;
+        background: #061022;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+    }
+
+    /* === SLIDE 8: 2x2 SECURITY === */
+    .sec-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 26px;
+        margin-top: 36px;
+    }
+
+    .sec-card {
+        padding: 36px 38px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 270px;
+    }
+
+    /* === SLIDE 9: COMPARISON === */
+    .cmp-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0 12px;
+        margin-top: 24px;
+    }
+
+    .cmp-table th {
+        text-align: left;
+        padding: 10px 26px;
+        font-size: 16px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #94a3b8;
+    }
+
+    .cmp-table td {
+        padding: 20px 26px;
+        font-size: 19px;
+        background: rgba(11, 20, 40, 0.92);
+        border-top: 1px solid rgba(148, 163, 184, 0.15);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    .cmp-table td:first-child {
+        border-left: 1px solid rgba(148, 163, 184, 0.15);
+        border-radius: 14px 0 0 14px;
+        font-weight: 700;
+        color: #f8fafc;
+        width: 24%;
+    }
+
+    .cmp-table td:nth-child(2) {
+        color: #94a3b8;
+        width: 36%;
+    }
+
+    .cmp-table td:last-child {
+        border-right: 1px solid rgba(52, 211, 153, 0.35);
+        border-top-color: rgba(52, 211, 153, 0.25);
+        border-bottom-color: rgba(52, 211, 153, 0.25);
+        border-radius: 0 14px 14px 0;
+        color: #ecfdf5;
+        background: rgba(6, 78, 59, 0.28);
+        font-weight: 600;
+        width: 40%;
+    }
+
+    .bottom-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+        margin-top: 18px;
+    }
+
+    .metric-pill {
+        border-radius: 18px;
+        padding: 20px 28px;
+        background: rgba(15, 29, 58, 0.92);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        display: flex;
+        align-items: center;
+        gap: 20px;
+    }
+
+    /* === CHROME OVERLAYS === */
+    .deck-progress {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: rgba(148, 163, 184, 0.15);
+        z-index: 1001;
+    }
+
+    .deck-progress-fill {
+        height: 100%;
+        width: 10%;
+        background: linear-gradient(90deg, #2563eb, #38bdf8, #34d399);
+        transition: width 0.3s ease;
+    }
+
+    .deck-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.86);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
+        color: #f8fafc;
+        font-family: var(--font-body);
+    }
+
+    .deck-btn {
+        border: none;
+        background: rgba(30, 41, 59, 0.85);
+        color: #e2e8f0;
+        width: 34px;
+        height: 34px;
+        border-radius: 9999px;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.15s ease;
+    }
+
+    .deck-btn:hover {
+        background: #2563eb;
+        color: #ffffff;
+    }
+
+    .deck-counter {
+        font-size: 13px;
+        font-weight: 700;
+        padding: 0 8px;
+        color: #cbd5e1;
+        min-width: 62px;
+        text-align: center;
+    }
+
+    .deck-overview {
+        position: fixed;
+        inset: 0;
+        background: rgba(2, 6, 23, 0.94);
+        backdrop-filter: blur(12px);
+        z-index: 2000;
+        padding: 48px;
+        display: none;
+        flex-direction: column;
+        gap: 24px;
+        font-family: var(--font-body);
+        color: #f8fafc;
+        overflow-y: auto;
+    }
+
+    .deck-overview.open {
+        display: flex;
+    }
+
+    .overview-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 20px;
+    }
+
+    .overview-item {
+        border-radius: 14px;
+        padding: 20px;
+        background: #0b1428;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        cursor: pointer;
+        text-align: left;
+        color: #f8fafc;
+    }
+
+    .overview-item.current {
+        border-color: #38bdf8;
+        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-progress"><div class="deck-progress-fill" id="progressBar"></div></div>
+
+  <main class="deck-viewport">
+    <div class="deck-stage" id="deckStage">
+
+      <!-- ============================================================
+           SLIDE 1: TITLE HERO (DARK)
+           ============================================================ -->
+      <section class="slide active" id="slide-1" data-title="Титульный">
+        <div class="slide-shell theme-dark">
+          <div class="slide-topbar">
+            <div class="brand-chip">
+              <span style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#1d4ed8);display:inline-flex;align-items:center;justify-content:center;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L4.5 5.6V11.4C4.5 16.25 7.7 20.68 12 22C16.3 20.68 19.5 16.25 19.5 11.4V5.6L12 2.5Z" stroke="#fff" stroke-width="2"/><path d="M9.2 12.1L11.2 14.1L15.1 10.2" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+              </span>
+              <span>ClassCheck · Школьный Табель</span>
+            </div>
+            <div class="kicker">Академическая система учёта времени</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <div class="hero-grid">
+              <div class="reveal d1">
+                <h1 class="hero-title">Умный учёт времени <span>учителей и персонала</span></h1>
+                <p class="hero-desc">
+                  Контроль посещаемости по спутниковым границам школы и биометрии телефона (Face ID / отпечаток) — без покупки турникетов, проводов и бумажных журналов.
+                </p>
+                <div class="hero-pills">
+                  <div class="hero-pill">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Z" stroke="#38bdf8" stroke-width="2"/><circle cx="12" cy="9.5" r="2.5" stroke="#38bdf8" stroke-width="2"/></svg>
+                    Геозона 4 / 5 / N углов
+                  </div>
+                  <div class="hero-pill">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 11a4 4 0 0 1 4 4v2m-8 0v-2a4 4 0 0 1 4-4Z" stroke="#34d399" stroke-width="2" stroke-linecap="round"/><path d="M5 10a7 7 0 0 1 14 0v6" stroke="#34d399" stroke-width="2" stroke-linecap="round"/></svg>
+                    Face ID &amp; Отпечаток
+                  </div>
+                  <div class="hero-pill">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="4" y="3" width="16" height="18" rx="2" stroke="#60a5fa" stroke-width="2"/><path d="M8 9h8M8 13h8M8 17h5" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"/></svg>
+                    Готовый табель в Excel
+                  </div>
+                </div>
+              </div>
+
+              <!-- Векторный UI-шоукейс справа -->
+              <div class="hero-stage-card reveal d2">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+                  <div>
+                    <div style="font-size:12px;font-weight:700;letter-spacing:0.1em;color:#60a5fa;">ЖИВОЙ МОНИТОР ШКОЛЫ № 14</div>
+                    <div style="font-size:24px;font-weight:700;color:#fff;margin-top:4px;">Сегодня на смене • с 08:30</div>
+                  </div>
+                  <div style="padding:7px 14px;border-radius:9999px;background:rgba(6,78,59,0.65);border:1px solid rgba(52,211,153,0.45);color:#34d399;font-size:13px;font-weight:700;">● REALTIME ONLINE</div>
+                </div>
+
+                <!-- 3 мини-KPI -->
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px;">
+                  <div style="padding:18px;border-radius:14px;background:#0b1428;border:1px solid rgba(148,163,184,0.16);">
+                    <div style="font-size:13px;color:#94a3b8;">В школе</div>
+                    <div style="font-size:34px;font-weight:700;color:#34d399;margin-top:4px;">48 / 50</div>
+                  </div>
+                  <div style="padding:18px;border-radius:14px;background:#0b1428;border:1px solid rgba(148,163,184,0.16);">
+                    <div style="font-size:13px;color:#94a3b8;">Опоздали</div>
+                    <div style="font-size:34px;font-weight:700;color:#fbbf24;margin-top:4px;">2</div>
+                  </div>
+                  <div style="padding:18px;border-radius:14px;background:#0b1428;border:1px solid rgba(148,163,184,0.16);">
+                    <div style="font-size:13px;color:#94a3b8;">Площадь геозоны</div>
+                    <div style="font-size:34px;font-weight:700;color:#60a5fa;margin-top:4px;">23 779 м²</div>
+                  </div>
+                </div>
+
+                <!-- Мини-список отметок -->
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  <div style="padding:16px 20px;border-radius:14px;background:#061022;border:1px solid rgba(52,211,153,0.28);display:flex;align-items:center;justify-content:space-between;">
+                    <div style="display:flex;align-items:center;gap:14px;">
+                      <span style="width:38px;height:38px;border-radius:9999px;background:#2563eb;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">ИМ</span>
+                      <div><div style="font-size:16px;font-weight:700;">Иванова Мария Петровна</div><div style="font-size:13px;color:#94a3b8;">iPhone Face ID • Дистанция 14 м</div></div>
+                    </div>
+                    <span style="padding:6px 14px;border-radius:9999px;background:rgba(6,78,59,0.65);color:#34d399;font-size:14px;font-weight:700;">08:08 • В школе</span>
+                  </div>
+                  <div style="padding:16px 20px;border-radius:14px;background:#061022;border:1px solid rgba(148,163,184,0.14);display:flex;align-items:center;justify-content:space-between;">
+                    <div style="display:flex;align-items:center;gap:14px;">
+                      <span style="width:38px;height:38px;border-radius:9999px;background:#1d4ed8;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">АД</span>
+                      <div><div style="font-size:16px;font-weight:700;">Ахметова Динара Сериковна</div><div style="font-size:13px;color:#94a3b8;">Завуч • WebAuthn ключ</div></div>
+                    </div>
+                    <span style="padding:6px 14px;border-radius:9999px;background:rgba(6,78,59,0.65);color:#34d399;font-size:14px;font-weight:700;">08:12 • В школе</span>
+                  </div>
+                  <div style="padding:16px 20px;border-radius:14px;background:#061022;border:1px solid rgba(148,163,184,0.14);display:flex;align-items:center;justify-content:space-between;">
+                    <div style="display:flex;align-items:center;gap:14px;">
+                      <span style="width:38px;height:38px;border-radius:9999px;background:#0f766e;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">ПА</span>
+                      <div><div style="font-size:16px;font-weight:700;">Петров Алексей Сергеевич</div><div style="font-size:13px;color:#94a3b8;">Android APK • Отпечаток пальца</div></div>
+                    </div>
+                    <span style="padding:6px 14px;border-radius:9999px;background:rgba(120,53,15,0.55);color:#fbbf24;font-size:14px;font-weight:700;">08:42 • Опоздал</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>classcheck-school.netlify.app</span>
+            <span>01 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 2: PROBLEM TODAY (LIGHT)
+           ============================================================ -->
+      <section class="slide" id="slide-2" data-title="Проблема сегодня">
+        <div class="slide-shell theme-light">
+          <div class="slide-topbar">
+            <div class="kicker">Проблематика</div>
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <h2 class="slide-title reveal">Почему бумажный журнал больше не работает</h2>
+            <p class="slide-subtitle reveal d1">Ежемесячный сбор подписей и ручной перенос данных в бухгалтерию создают хаос, ошибки и споры.</p>
+
+            <div class="problem-grid">
+              <div class="stat-hero-card reveal d2">
+                <div>
+                  <div style="font-size:15px;font-weight:700;letter-spacing:0.08em;color:#93c5fd;">СКРЫТЫЕ ПОТЕРИ АДМИНИСТРАЦИИ</div>
+                  <div class="stat-big" style="margin-top:26px;">до 6 ч</div>
+                  <div style="font-size:28px;font-weight:700;margin-top:10px;color:#ffffff;">каждый месяц</div>
+                </div>
+                <p style="font-size:20px;line-height:1.5;color:#cbd5e1;">
+                  тратит завуч на расшифровку почерка, поиск пропущенных подписей и ручную подготовку табеля для бухгалтерии.
+                </p>
+              </div>
+
+              <div class="pain-list">
+                <div class="light-card pain-item reveal d2">
+                  <div class="icon-badge" style="background:#fee2e2;color:#dc2626;">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 8v5M12 16h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+                  </div>
+                  <div>
+                    <div style="font-size:23px;font-weight:700;color:#0f172a;">Фиктивные отметки «задним числом»</div>
+                    <p style="font-size:18px;line-height:1.48;color:#475569;margin-top:6px;">
+                      В бумажном журнале легко расписаться за коллегу или поставить точное время «08:25» после опоздания.
+                    </p>
+                  </div>
+                </div>
+
+                <div class="light-card pain-item reveal d3">
+                  <div class="icon-badge" style="background:#fef3c7;color:#d97706;">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" stroke-width="2"/><path d="M7 10h10M7 14h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                  </div>
+                  <div>
+                    <div style="font-size:23px;font-weight:700;color:#0f172a;">Дорогие турникеты и карточки</div>
+                    <p style="font-size:18px;line-height:1.48;color:#475569;margin-top:6px;">
+                      Оборудование СКУД стоит сотни тысяч, требует монтажа, а пропуски постоянно забывают или передают друг другу.
+                    </p>
+                  </div>
+                </div>
+
+                <div class="light-card pain-item reveal d4">
+                  <div class="icon-badge" style="background:#dbeafe;color:#1d4ed8;">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="6" y="2" width="12" height="20" rx="2.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="18" r="1" fill="currentColor"/></svg>
+                  </div>
+                  <div>
+                    <div style="font-size:23px;font-weight:700;color:#0f172a;">Разные телефоны у педагогов</div>
+                    <p style="font-size:18px;line-height:1.48;color:#475569;margin-top:6px;">
+                      Обычные приложения сложно установить на iPhone без App Store, а в некоторых системах нет защиты от подмены GPS.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Проблема бумажного учёта и дорогого СКУД</span>
+            <span>02 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 3: HOW IT WORKS IN 2 SECONDS (DARK)
+           ============================================================ -->
+      <section class="slide" id="slide-3" data-title="Как это работает">
+        <div class="slide-shell theme-dark">
+          <div class="slide-topbar">
+            <div class="kicker">Процесс отметки</div>
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <h2 class="slide-title reveal">Отметка за 2 секунды — прямо со смартфона</h2>
+            <p class="slide-subtitle reveal d1">Три автоматических проверки заменяют физический турникет и исключают человеческий фактор.</p>
+
+            <div class="flow-grid">
+              <div class="dark-card flow-card reveal d1">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span class="step-num">01</span>
+                    <span class="icon-badge" style="background:rgba(37,99,235,0.22);border:1px solid rgba(96,165,250,0.4);color:#60a5fa;">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Z" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9.5" r="2.5" stroke="currentColor" stroke-width="2"/></svg>
+                    </span>
+                  </div>
+                  <h3 style="font-family:var(--font-head);font-size:30px;margin-top:26px;color:#fff;">Контроль геозоны</h3>
+                  <p style="font-size:19px;line-height:1.52;color:#94a3b8;margin-top:14px;">
+                    Учитель подходит к школе. Система проверяет точные GPS-координаты внутри нарисованного контура школы (4, 5 или N углов) и блокирует Mock GPS.
+                  </p>
+                </div>
+                <div style="padding:14px 18px;border-radius:12px;background:#061022;border:1px solid rgba(56,189,248,0.25);color:#7dd3fc;font-size:15px;font-weight:600;">
+                  ✓ Вы на территории • Точность ±8 м
+                </div>
+              </div>
+
+              <div class="dark-card flow-card reveal d2">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span class="step-num" style="color:#60a5fa;">02</span>
+                    <span class="icon-badge" style="background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.4);color:#38bdf8;">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 11a4 4 0 0 1 4 4v2m-8 0v-2a4 4 0 0 1 4-4Z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 10a7 7 0 0 1 14 0v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </span>
+                  </div>
+                  <h3 style="font-family:var(--font-head);font-size:30px;margin-top:26px;color:#fff;">Face ID или отпечаток</h3>
+                  <p style="font-size:19px;line-height:1.52;color:#94a3b8;margin-top:14px;">
+                    Подтверждение личности через нативную биометрию телефона (Face ID / Touch ID на iPhone или сканер отпечатка на Android). Нельзя отметиться «за друга».
+                  </p>
+                </div>
+                <div style="padding:14px 18px;border-radius:12px;background:#061022;border:1px solid rgba(96,165,250,0.28);color:#93c5fd;font-size:15px;font-weight:600;">
+                  ✓ Ключ WebAuthn привязан к устройству
+                </div>
+              </div>
+
+              <div class="dark-card flow-card reveal d3">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span class="step-num" style="color:#34d399;">03</span>
+                    <span class="icon-badge" style="background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.45);color:#34d399;">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </span>
+                  </div>
+                  <h3 style="font-family:var(--font-head);font-size:30px;margin-top:26px;color:#fff;">Мгновенно в табель</h3>
+                  <p style="font-size:19px;line-height:1.52;color:#94a3b8;margin-top:14px;">
+                    Время прихода и ухода фиксируется по серверным часам школы (например, Asia/Tashkent), попадает на экран завуча в реальном времени и в отчёт Excel.
+                  </p>
+                </div>
+                <div style="padding:14px 18px;border-radius:12px;background:rgba(6,78,59,0.45);border:1px solid rgba(52,211,153,0.4);color:#6ee7b7;font-size:15px;font-weight:600;">
+                  ✓ Отметка зафиксирована • Статус: В школе
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Работает без дополнительного оборудования</span>
+            <span>03 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 4: POLYGON SATELLITE GEOFENCE (LIGHT)
+           ============================================================ -->
+      <section class="slide" id="slide-4" data-title="Геозона на карте">
+        <div class="slide-shell theme-light">
+          <div class="slide-topbar">
+            <div class="kicker">Спутниковая точность</div>
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <h2 class="slide-title reveal">Точные границы школы — 4, 5 или N углов</h2>
+            <p class="slide-subtitle reveal d1">Настройте реальный контур территории прямо по спутниковому снимку, без захвата соседних домов и дорог.</p>
+
+            <div class="geo-grid">
+              <!-- Высокодетализированная векторная спутниковая карта слева -->
+              <div class="map-frame reveal d2">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                  <div>
+                    <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;color:#60a5fa;">ИНТЕРАКТИВНАЯ КАРТА ТЕРРИТОРИИ</div>
+                    <div style="font-size:20px;font-weight:700;margin-top:2px;">Школа № 14 им. А. С. Пушкина</div>
+                  </div>
+                  <span style="padding:6px 14px;border-radius:9999px;background:rgba(6,78,59,0.65);border:1px solid rgba(52,211,153,0.45);color:#34d399;font-size:14px;font-weight:700;">5 точек • ~23 779 м²</span>
+                </div>
+
+                <svg width="100%" viewBox="0 0 820 470" style="border-radius:16px;display:block;border:1px solid rgba(59,130,246,0.3);">
+                  <defs>
+                    <linearGradient id="s4Land" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#13241d"/>
+                      <stop offset="55%" stop-color="#182b23"/>
+                      <stop offset="100%" stop-color="#0f1d1b"/>
+                    </linearGradient>
+                    <radialGradient id="s4Tree" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stop-color="#275337"/>
+                      <stop offset="100%" stop-color="#163120"/>
+                    </radialGradient>
+                  </defs>
+                  <rect width="820" height="470" fill="url(#s4Land)"/>
+                  <path d="M0,115 L290,60 L600,28 L820,84 L820,136 L600,78 L290,110 L0,164 Z" fill="#1e293b"/>
+                  <path d="M90,0 L185,470 L228,470 L132,0 Z" fill="#1e293b"/>
+                  <path d="M610,0 L710,470 L755,470 L655,0 Z" fill="#1e293b"/>
+                  <path d="M0,139 L290,85 L600,53 L820,110" stroke="#475569" stroke-width="2" stroke-dasharray="10 8" fill="none"/>
+                  <path d="M111,0 L206,470" stroke="#475569" stroke-width="2" stroke-dasharray="10 8" fill="none"/>
+                  <path d="M632,0 L732,470" stroke="#475569" stroke-width="2" stroke-dasharray="10 8" fill="none"/>
+
+                  <!-- Парк -->
+                  <circle cx="305" cy="145" r="24" fill="url(#s4Tree)"/>
+                  <circle cx="360" cy="118" r="21" fill="url(#s4Tree)"/>
+                  <circle cx="485" cy="122" r="23" fill="url(#s4Tree)"/>
+                  <circle cx="535" cy="175" r="24" fill="url(#s4Tree)"/>
+                  <circle cx="275" cy="240" r="22" fill="url(#s4Tree)"/>
+                  <circle cx="530" cy="325" r="24" fill="url(#s4Tree)"/>
+                  <circle cx="325" cy="365" r="22" fill="url(#s4Tree)"/>
+
+                  <!-- Территория школы и спортплощадка -->
+                  <rect x="316" y="150" width="186" height="218" rx="12" fill="#1f2d27" stroke="#2d443b" stroke-width="2"/>
+                  <rect x="435" y="255" width="90" height="114" rx="6" fill="#1e4635" stroke="#34d399" stroke-width="1.5"/>
+                  <line x1="480" y1="255" x2="480" y2="369" stroke="#6ee7b7" stroke-width="1.3" opacity="0.7"/>
+                  <circle cx="480" cy="312" r="14" stroke="#6ee7b7" stroke-width="1.3" fill="none" opacity="0.7"/>
+
+                  <!-- Главное здание -->
+                  <polygon points="332,174 476,174 476,216 436,216 436,200 368,200 368,258 332,258" fill="#475569" stroke="#94a3b8" stroke-width="1.5"/>
+                  <text x="336" y="302" fill="#e2e8f0" font-size="16" font-weight="700">Школа № 14</text>
+                  <text x="310" y="76" fill="#cbd5e1" font-size="14" font-weight="600" transform="rotate(-6 310 76)">пр. Амира Темура</text>
+
+                  <!-- 5-угольник -->
+                  <polygon points="410,68 242,208 298,396 515,396 580,208" fill="rgba(59,130,246,0.22)" stroke="#60a5fa" stroke-width="4" stroke-linejoin="round"/>
+                  <circle cx="410" cy="256" r="26" fill="none" stroke="#34d399" stroke-width="2" opacity="0.65"/>
+                  <circle cx="410" cy="256" r="8" fill="#10b981" stroke="#fff" stroke-width="2.5"/>
+
+                  <g transform="translate(410,68)"><circle r="16" fill="#1d4ed8" stroke="#fff" stroke-width="2.5"/><text y="5.5" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">1</text></g>
+                  <g transform="translate(242,208)"><circle r="16" fill="#1d4ed8" stroke="#fff" stroke-width="2.5"/><text y="5.5" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">2</text></g>
+                  <g transform="translate(298,396)"><circle r="16" fill="#1d4ed8" stroke="#fff" stroke-width="2.5"/><text y="5.5" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">3</text></g>
+                  <g transform="translate(515,396)"><circle r="16" fill="#1d4ed8" stroke="#fff" stroke-width="2.5"/><text y="5.5" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">4</text></g>
+                  <g transform="translate(580,208)"><circle r="16" fill="#1d4ed8" stroke="#fff" stroke-width="2.5"/><text y="5.5" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">5</text></g>
+                </svg>
+              </div>
+
+              <!-- 3 преимущества справа -->
+              <div style="display:flex;flex-direction:column;gap:22px;">
+                <div class="light-card reveal d2" style="padding:28px 30px;">
+                  <div style="font-size:13px;font-weight:700;letter-spacing:0.08em;color:#1d4ed8;">ESRI SATELLITE • ГИБРИД</div>
+                  <div style="font-size:23px;font-weight:700;color:#0f172a;margin-top:6px;">4 слоя карты и шаблоны углов</div>
+                  <p style="font-size:17px;line-height:1.5;color:#475569;margin-top:8px;">
+                    Готовые заготовки на 4 и 5 точек, масштабирование от центра одним ползунком и перетаскивание каждой вершины мышью.
+                  </p>
+                </div>
+
+                <div class="light-card reveal d3" style="padding:28px 30px;">
+                  <div style="font-size:13px;font-weight:700;letter-spacing:0.08em;color:#059669;">СЕРВЕРНЫЙ RAY-CASTING</div>
+                  <div style="font-size:23px;font-weight:700;color:#0f172a;margin-top:6px;">Точная проверка на бэкенде</div>
+                  <p style="font-size:17px;line-height:1.5;color:#475569;margin-top:8px;">
+                    Сервер математически проверяет попадание точки внутрь многоугольника школы — даже для зданий сложной Г- или П-образной формы.
+                  </p>
+                </div>
+
+                <div class="light-card reveal d4" style="padding:28px 30px;">
+                  <div style="font-size:13px;font-weight:700;letter-spacing:0.08em;color:#7c3aed;">ANTI-SPOOFING</div>
+                  <div style="font-size:23px;font-weight:700;color:#0f172a;margin-top:6px;">Защита от Mock Location и спуфинга</div>
+                  <p style="font-size:17px;line-height:1.5;color:#475569;margin-top:8px;">
+                    Тройной замер координат и блокировка программ подмены геопозиции на уровне Android-приложения и веб-проверки.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Спутник Esri + ссылки на Google Maps и Яндекс Карты</span>
+            <span>04 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 5: LIVE PRESENCE MONITOR (DARK)
+           ============================================================ -->
+      <section class="slide" id="slide-5" data-title="Монитор присутствия">
+        <div class="slide-shell theme-dark">
+          <div class="slide-topbar">
+            <div class="kicker">Панель завуча и директора</div>
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;">
+              <div>
+                <h2 class="slide-title reveal" style="margin-top:8px;">Вся школа на одном экране в реальном времени</h2>
+                <p class="slide-subtitle reveal d1" style="margin-top:8px;">Автообновление статусов без перезагрузки страницы и быстрый фильтр по дате и ФИО.</p>
+              </div>
+              <div style="padding:10px 18px;border-radius:9999px;background:rgba(15,37,71,0.9);border:1px solid rgba(59,130,246,0.4);color:#93c5fd;font-size:15px;font-weight:700;">● SUPABASE REALTIME</div>
+            </div>
+
+            <div class="monitor-frame reveal d2">
+              <div class="kpi-strip">
+                <div class="kpi-box"><div><div style="font-size:14px;color:#94a3b8;">Всего активных</div><div style="font-size:32px;font-weight:700;color:#fff;margin-top:4px;">6</div></div><span style="padding:8px 12px;border-radius:10px;background:rgba(37,99,235,0.2);color:#60a5fa;font-weight:700;">100%</span></div>
+                <div class="kpi-box" style="border-color:rgba(52,211,153,0.45);background:rgba(6,78,59,0.2);"><div><div style="font-size:14px;color:#a7f3d0;">В школе</div><div style="font-size:32px;font-weight:700;color:#34d399;margin-top:4px;">4</div></div><span style="padding:8px 12px;border-radius:10px;background:rgba(16,185,129,0.2);color:#34d399;font-weight:700;">OK</span></div>
+                <div class="kpi-box"><div><div style="font-size:14px;color:#94a3b8;">Опоздал</div><div style="font-size:32px;font-weight:700;color:#fbbf24;margin-top:4px;">1</div></div><span style="padding:8px 12px;border-radius:10px;background:rgba(245,158,11,0.18);color:#fbbf24;font-weight:700;">&gt;08:30</span></div>
+                <div class="kpi-box"><div><div style="font-size:14px;color:#94a3b8;">Отсутствует</div><div style="font-size:32px;font-weight:700;color:#f87171;margin-top:4px;">0</div></div><span style="padding:8px 12px;border-radius:10px;background:rgba(239,68,68,0.18);color:#f87171;font-weight:700;">0</span></div>
+                <div class="kpi-box"><div><div style="font-size:14px;color:#94a3b8;">Завершил смену</div><div style="font-size:32px;font-weight:700;color:#cbd5e1;margin-top:4px;">1</div></div><span style="padding:8px 12px;border-radius:10px;background:rgba(148,163,184,0.18);color:#cbd5e1;font-weight:700;">✓</span></div>
+              </div>
+
+              <table class="monitor-table">
+                <thead>
+                  <tr>
+                    <th>СОТРУДНИК</th>
+                    <th>РОЛЬ</th>
+                    <th>СТАТУС</th>
+                    <th>ПЕРВЫЙ ПРИХОД</th>
+                    <th>ПОСЛЕДНИЙ УХОД</th>
+                    <th>УПРАВЛЕНИЕ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="font-weight:700;">Иванова Мария Петровна</td>
+                    <td>Учитель</td>
+                    <td><span style="padding:5px 12px;border-radius:9999px;background:rgba(6,78,59,0.55);color:#34d399;font-weight:700;font-size:14px;">✓ В школе</span></td>
+                    <td>08:08</td>
+                    <td style="color:#64748b;">—</td>
+                    <td style="color:#60a5fa;font-weight:600;">+ Отметка · Журнал ↗</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:700;">Ахметова Динара Сериковна</td>
+                    <td>Завуч</td>
+                    <td><span style="padding:5px 12px;border-radius:9999px;background:rgba(6,78,59,0.55);color:#34d399;font-weight:700;font-size:14px;">✓ В школе</span></td>
+                    <td>08:12</td>
+                    <td style="color:#64748b;">—</td>
+                    <td style="color:#60a5fa;font-weight:600;">+ Отметка · Журнал ↗</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:700;">Касымова Айгуль Нурлановна</td>
+                    <td>Разработчик</td>
+                    <td><span style="padding:5px 12px;border-radius:9999px;background:rgba(6,78,59,0.55);color:#34d399;font-weight:700;font-size:14px;">✓ В школе</span></td>
+                    <td>08:15</td>
+                    <td style="color:#64748b;">—</td>
+                    <td style="color:#60a5fa;font-weight:600;">+ Отметка · Журнал ↗</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:700;">Петров Алексей Сергеевич</td>
+                    <td>Учитель</td>
+                    <td><span style="padding:5px 12px;border-radius:9999px;background:rgba(120,53,15,0.5);color:#fbbf24;font-weight:700;font-size:14px;">◷ Опоздал</span></td>
+                    <td>08:42</td>
+                    <td style="color:#64748b;">—</td>
+                    <td style="color:#60a5fa;font-weight:600;">+ Отметка · Журнал ↗</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:700;">Волкова Ольга Андреевна</td>
+                    <td>Учитель</td>
+                    <td><span style="padding:5px 12px;border-radius:9999px;background:rgba(6,78,59,0.55);color:#34d399;font-weight:700;font-size:14px;">✓ В школе (Live)</span></td>
+                    <td style="color:#34d399;font-weight:700;">08:08</td>
+                    <td style="color:#64748b;">—</td>
+                    <td style="color:#60a5fa;font-weight:600;">+ Отметка · Журнал ↗</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Ручная отметка администратора при необходимости + полный аудит изменений</span>
+            <span>05 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 6: ALL PLATFORMS (LIGHT)
+           ============================================================ -->
+      <section class="slide" id="slide-6" data-title="Все платформы">
+        <div class="slide-shell theme-light">
+          <div class="slide-topbar">
+            <div class="kicker">Кроссплатформенность</div>
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <h2 class="slide-title reveal">Работает на каждом устройстве — без App Store</h2>
+            <p class="slide-subtitle reveal d1">Единая система для учителей с iPhone, Android и компьютеров администрации в браузере или окне приложения.</p>
+
+            <div class="platform-grid">
+              <!-- iPhone -->
+              <div class="light-card platform-card reveal d1">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span class="icon-badge" style="background:#0f172a;color:#ffffff;">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="6" y="2" width="12" height="20" rx="3" stroke="currentColor" stroke-width="2"/><line x1="10" y1="5" x2="14" y2="5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </span>
+                    <span style="padding:6px 14px;border-radius:9999px;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;font-size:13px;font-weight:700;">Safari PWA + Face ID</span>
+                  </div>
+                  <h3 style="font-family:var(--font-head);font-size:28px;margin-top:24px;color:#0f172a;">iPhone и iPad (iOS)</h3>
+                  <p style="font-size:18px;line-height:1.5;color:#475569;margin-top:12px;">
+                    Устанавливается за 5 секунд из Safari («Поделиться → На экран Домой») без App Store, кабелей и сертификатов разработчика.
+                  </p>
+                </div>
+                <div style="border-top:1px solid #e2e8f0;padding-top:18px;font-size:16px;line-height:1.65;color:#334155;">
+                  <div>• Нативный <b>Face ID / Touch ID</b> (WebAuthn)</div>
+                  <div>• Автосохранение пароля в Связке ключей iCloud</div>
+                  <div>• Обновление дизайна мгновенно по HTTPS</div>
+                </div>
+              </div>
+
+              <!-- Android -->
+              <div class="light-card platform-card reveal d2">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span class="icon-badge" style="background:#2563eb;color:#ffffff;">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="6" y="2" width="12" height="20" rx="2.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="18" r="1" fill="currentColor"/></svg>
+                    </span>
+                    <span style="padding:6px 14px;border-radius:9999px;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;font-size:13px;font-weight:700;">Android APK + Auto-Update</span>
+                  </div>
+                  <h3 style="font-family:var(--font-head);font-size:28px;margin-top:24px;color:#0f172a;">Android смартфоны</h3>
+                  <p style="font-size:18px;line-height:1.5;color:#475569;margin-top:12px;">
+                    Нативное приложение <b>ClassCheck.apk</b> с прямой ссылкой внутри кабинета и автоматическим уведомлением о выходе новой версии.
+                  </p>
+                </div>
+                <div style="border-top:1px solid #e2e8f0;padding-top:18px;font-size:16px;line-height:1.65;color:#334155;">
+                  <div>• Отпечаток пальца, лицо и резервный PIN</div>
+                  <div>• Высокоточный GPS + блок Mock Location</div>
+                  <div>• Встроенный чекер обновлений APK в 1 тап</div>
+                </div>
+              </div>
+
+              <!-- Desktop -->
+              <div class="light-card platform-card reveal d3">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span class="icon-badge" style="background:#1e3a8a;color:#ffffff;">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="12" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 20h8M12 16v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </span>
+                    <span style="padding:6px 14px;border-radius:9999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:13px;font-weight:700;">Windows · macOS · Linux</span>
+                  </div>
+                  <h3 style="font-family:var(--font-head);font-size:28px;margin-top:24px;color:#0f172a;">Компьютеры (ПК)</h3>
+                  <p style="font-size:18px;line-height:1.5;color:#475569;margin-top:12px;">
+                    Полное рабочее место завуча, директора и системного администратора — прямо в браузере или как отдельное десктоп-окно.
+                  </p>
+                </div>
+                <div style="border-top:1px solid #e2e8f0;padding-top:18px;font-size:16px;line-height:1.65;color:#334155;">
+                  <div>• Электронный табель за любой месяц</div>
+                  <div>• Выгрузка в Excel (.xlsx) одним нажатием</div>
+                  <div>• Тёмная и светлая тема интерфейса</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Готовые инструкции для учителей в разделе «Приложения»</span>
+            <span>06 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 7: 5-MINUTE ONBOARDING (DARK)
+           ============================================================ -->
+      <section class="slide" id="slide-7" data-title="Запуск за 5 минут">
+        <div class="slide-shell theme-dark">
+          <div class="slide-topbar">
+            <div class="kicker">Быстрый старт школы</div>
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <h2 class="slide-title reveal">Внедрение за 5 минут — без ручного ввода</h2>
+            <p class="slide-subtitle reveal d1">Загрузите список учителей из Excel, Word или Google Таблиц — система сама создаст логины, пароли и распределит роли.</p>
+
+            <div class="launch-grid">
+              <!-- Левая карточка: Массовый импорт -->
+              <div class="dark-card reveal d2" style="padding:32px 34px;display:flex;flex-direction:column;justify-content:space-between;">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+                    <div>
+                      <div style="font-size:12px;font-weight:700;letter-spacing:0.1em;color:#60a5fa;">МАССОВЫЙ ИМПОРТ УЧИТЕЛЕЙ</div>
+                      <div style="font-size:26px;font-weight:700;color:#fff;margin-top:4px;">Excel · Word (.docx) · Google Sheets</div>
+                    </div>
+                    <span style="padding:7px 14px;border-radius:10px;background:#1d4ed8;font-size:14px;font-weight:700;color:#fff;">Автогенерация</span>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:12px;">
+                    <div style="display:grid;grid-template-columns:1.25fr 1.45fr 0.85fr;padding:12px 16px;font-size:13px;font-weight:700;color:#94a3b8;background:#111c34;border-radius:10px;">
+                      <div>ФИО СОТРУДНИКА</div><div>АВТО-EMAIL</div><div>ПАРОЛЬ (.XLSX)</div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1.25fr 1.45fr 0.85fr;padding:14px 16px;font-size:16px;background:#061022;border:1px solid rgba(148,163,184,0.14);border-radius:12px;align-items:center;">
+                      <div style="font-weight:600;">Иванова Мария П.</div>
+                      <div style="color:#93c5fd;">ivanova.mariya@school.local</div>
+                      <div style="font-family:var(--font-mono);color:#34d399;font-weight:700;">6Vs7DjbZJ9</div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1.25fr 1.45fr 0.85fr;padding:14px 16px;font-size:16px;background:#061022;border:1px solid rgba(148,163,184,0.14);border-radius:12px;align-items:center;">
+                      <div style="font-weight:600;">Петров Алексей С.</div>
+                      <div style="color:#93c5fd;">petrov.aleksey@school.local</div>
+                      <div style="font-family:var(--font-mono);color:#34d399;font-weight:700;">CMGUT5BpTh</div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1.25fr 1.45fr 0.85fr;padding:14px 16px;font-size:16px;background:#061022;border:1px solid rgba(148,163,184,0.14);border-radius:12px;align-items:center;">
+                      <div style="font-weight:600;">Касымова Айгуль Н.</div>
+                      <div style="color:#93c5fd;">kasymova.aygul@school.local</div>
+                      <div style="font-family:var(--font-mono);color:#34d399;font-weight:700;">9mn6LwxZTq</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="margin-top:20px;padding:14px 18px;border-radius:12px;background:rgba(37,99,235,0.15);border:1px solid rgba(59,130,246,0.35);font-size:16px;color:#bfdbfe;font-weight:600;">
+                  ✓ Работает даже с простым списком имён • Скачивание таблицы паролей для раздачи
+                </div>
+              </div>
+
+              <!-- Правая карточка: Назначение ролей -->
+              <div class="dark-card reveal d3" style="padding:32px 34px;display:flex;flex-direction:column;justify-content:space-between;">
+                <div>
+                  <div style="font-size:12px;font-weight:700;letter-spacing:0.1em;color:#38bdf8;">УПРАВЛЕНИЕ ДОСТУПОМ И ПАРОЛЯМИ</div>
+                  <div style="font-size:26px;font-weight:700;color:#fff;margin-top:4px;margin-bottom:20px;">Роли и сброс в 1 клик</div>
+
+                  <div style="display:flex;flex-direction:column;gap:14px;">
+                    <div class="role-row">
+                      <div>
+                        <div style="font-size:19px;font-weight:700;">Учитель / Сотрудник</div>
+                        <div style="font-size:15px;color:#94a3b8;margin-top:3px;">Отметка GPS + своя история посещений</div>
+                      </div>
+                      <span style="padding:6px 14px;border-radius:9999px;background:#1e293b;color:#cbd5e1;font-size:13px;font-weight:700;">Teacher</span>
+                    </div>
+
+                    <div class="role-row" style="border-color:rgba(52,211,153,0.45);background:rgba(6,78,59,0.22);">
+                      <div>
+                        <div style="font-size:19px;font-weight:700;color:#ecfdf5;">Завуч / Директор</div>
+                        <div style="font-size:15px;color:#a7f3d0;margin-top:3px;">Монитор, табель, карта, импорт и смена паролей</div>
+                      </div>
+                      <span style="padding:6px 14px;border-radius:9999px;background:#059669;color:#ffffff;font-size:13px;font-weight:700;">Admin</span>
+                    </div>
+
+                    <div class="role-row" style="border-color:rgba(167,139,250,0.4);">
+                      <div>
+                        <div style="font-size:19px;font-weight:700;">Разработчик (/dev)</div>
+                        <div style="font-size:15px;color:#94a3b8;margin-top:3px;">Телеметрия, управление версиями APK и диагностика</div>
+                      </div>
+                      <span style="padding:6px 14px;border-radius:9999px;background:rgba(139,92,246,0.25);color:#c4b5fd;font-size:13px;font-weight:700;">Developer</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="margin-top:20px;font-size:16px;color:#94a3b8;line-height:1.45;">
+                  Администратор может в любой момент перевести сотрудника в завучи, выдать временный пароль или отключить уволенного без удаления истории.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Синхронизировано через Edge Function и таблицу профилей</span>
+            <span>07 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 8: SECURITY & AUDIT (LIGHT)
+           ============================================================ -->
+      <section class="slide" id="slide-8" data-title="Безопасность и ПДн">
+        <div class="slide-shell theme-light">
+          <div class="slide-topbar">
+            <div class="kicker">Надёжность и приватность</div>
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <h2 class="slide-title reveal">Архитектура и защита персональных данных</h2>
+            <p class="slide-subtitle reveal d1">Продуманная безопасность на уровне сервера, базы данных и клиентских устройств.</p>
+
+            <div class="sec-grid">
+              <div class="light-card sec-card reveal d1">
+                <div style="display:flex;align-items:center;gap:18px;">
+                  <div class="icon-badge" style="background:#dbeafe;color:#1d4ed8;">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                  </div>
+                  <div style="font-size:24px;font-weight:700;color:#0f172a;">Серверное время и аудит</div>
+                </div>
+                <p style="font-size:18px;line-height:1.52;color:#475569;margin-top:16px;">
+                  Время отметки выставляется исключительно сервером БД — перевод часов на телефоне не работает. Каждая ручная правка завуча фиксируется в журнале аудита.
+                </p>
+              </div>
+
+              <div class="light-card sec-card reveal d2">
+                <div style="display:flex;align-items:center;gap:18px;">
+                  <div class="icon-badge" style="background:#ecfdf5;color:#059669;">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 11a4 4 0 0 1 4 4v2m-8 0v-2a4 4 0 0 1 4-4Z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 10a7 7 0 0 1 14 0v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                  </div>
+                  <div style="font-size:24px;font-weight:700;color:#0f172a;">Биометрия не покидает телефон</div>
+                </div>
+                <p style="font-size:18px;line-height:1.52;color:#475569;margin-top:16px;">
+                  Стандарты FIDO2 / WebAuthn и Android Keystore хранят отпечаток и скан лица локально в защищённом чипе телефона — на сервер передаётся только криптографическая подпись.
+                </p>
+              </div>
+
+              <div class="light-card sec-card reveal d3">
+                <div style="display:flex;align-items:center;gap:18px;">
+                  <div class="icon-badge" style="background:#ede9fe;color:#6d28d9;">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L4.5 5.6V11.4C4.5 16.25 7.7 20.68 12 22C16.3 20.68 19.5 16.25 19.5 11.4V5.6L12 2.5Z" stroke="currentColor" stroke-width="2"/><path d="M9.2 12.1L11.2 14.1L15.1 10.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                  </div>
+                  <div style="font-size:24px;font-weight:700;color:#0f172a;">Политики RLS и Edge Functions</div>
+                </div>
+                <p style="font-size:18px;line-height:1.52;color:#475569;margin-top:16px;">
+                  Row Level Security в PostgreSQL гарантирует, что учитель видит только свои отметки, а управляющие функции защищены проверкой JWT-токена и роли.
+                </p>
+              </div>
+
+              <div class="light-card sec-card reveal d4">
+                <div style="display:flex;align-items:center;gap:18px;">
+                  <div class="icon-badge" style="background:#f1f5f9;color:#0f172a;">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="2"/><path d="m8 9 3 3-3 3M13 15h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                  </div>
+                  <div style="font-size:24px;font-weight:700;color:#0f172a;">Консоль /dev и санитизация</div>
+                </div>
+                <p style="font-size:18px;line-height:1.52;color:#475569;margin-top:16px;">
+                  Автоматическая маскировка email-адресов и очистка токенов в диагностических логах, плюс контроль версий Android APK и состояния инфраструктуры.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Supabase Auth + PostgreSQL RLS + Netlify HTTPS</span>
+            <span>08 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 9: BEFORE VS AFTER (DARK)
+           ============================================================ -->
+      <section class="slide" id="slide-9" data-title="Эффект внедрения">
+        <div class="slide-shell theme-dark">
+          <div class="slide-topbar">
+            <div class="kicker">Сравнение «До» и «После»</div>
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+          </div>
+
+          <div class="slide-content-layer">
+            <h2 class="slide-title reveal">Измеримый результат с первого месяца</h2>
+
+            <table class="cmp-table reveal d1">
+              <thead>
+                <tr>
+                  <th>Параметр</th>
+                  <th>Бумажный журнал / СКУД</th>
+                  <th style="color:#34d399;">ClassCheck · Школьный Табель</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Стоимость запуска</td>
+                  <td>Покупка турникета, карт и монтаж</td>
+                  <td>0 ₽ на оборудование — телефоны уже есть</td>
+                </tr>
+                <tr>
+                  <td>Контроль честности</td>
+                  <td>Подпись за коллегу, пропуск можно передать</td>
+                  <td>Face ID / Отпечаток + контур геозоны + анти-Mock GPS</td>
+                </tr>
+                <tr>
+                  <td>Видимость для завуча</td>
+                  <td>Сверка вручную в конце дня или недели</td>
+                  <td>Живой монитор с опозданиями каждую секунду</td>
+                </tr>
+                <tr>
+                  <td>Бухгалтерский табель</td>
+                  <td>4–6 часов ручного переноса в Excel</td>
+                  <td>Готовый .xlsx файл формируется за 1 клик</td>
+                </tr>
+                <tr>
+                  <td>Запуск базы школы</td>
+                  <td>Ручной ввод десятков анкет и карт</td>
+                  <td>Массовый импорт из Excel / Word / Google Sheets за 5 минут</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="bottom-metrics reveal d2">
+              <div class="metric-pill">
+                <div style="font-family:var(--font-head);font-size:44px;font-weight:700;color:#38bdf8;">2 сек</div>
+                <div style="font-size:17px;color:#cbd5e1;line-height:1.35;">время одной утренней отметки учителя</div>
+              </div>
+              <div class="metric-pill">
+                <div style="font-family:var(--font-head);font-size:44px;font-weight:700;color:#34d399;">0 ₽</div>
+                <div style="font-size:17px;color:#cbd5e1;line-height:1.35;">затрат на турникеты, серверы и карты доступа</div>
+              </div>
+              <div class="metric-pill">
+                <div style="font-family:var(--font-head);font-size:44px;font-weight:700;color:#60a5fa;">5 мин</div>
+                <div style="font-size:17px;color:#cbd5e1;line-height:1.35;">от импорта списка до первой живой отметки</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Проверено на реальных устройствах iOS, Android и Desktop</span>
+            <span>09 / 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           SLIDE 10: CTA & CLOSING (DARK)
+           ============================================================ -->
+      <section class="slide" id="slide-10" data-title="Финал и запуск">
+        <div class="slide-shell theme-dark" style="align-items:center;text-align:center;">
+          <div class="slide-topbar" style="width:100%;">
+            <div class="brand-chip">ClassCheck · Школьный Табель</div>
+            <div class="kicker">Готово к пилотному запуску</div>
+          </div>
+
+          <div class="slide-content-layer" style="align-items:center;">
+            <div class="reveal" style="width:104px;height:104px;border-radius:26px;background:linear-gradient(135deg,#2563eb,#1e3a8a);display:flex;align-items:center;justify-content:center;box-shadow:0 0 70px rgba(37,99,235,0.55);margin-bottom:34px;">
+              <svg width="54" height="54" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L4.5 5.6V11.4C4.5 16.25 7.7 20.68 12 22C16.3 20.68 19.5 16.25 19.5 11.4V5.6L12 2.5Z" stroke="#fff" stroke-width="2"/><path d="M9.2 12.1L11.2 14.1L15.1 10.2" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+
+            <h2 class="reveal d1" style="font-family:var(--font-head);font-size:74px;font-weight:700;letter-spacing:-0.025em;color:#fff;line-height:1.06;">
+              Запустите ClassCheck <span style="color:#60a5fa;">в вашей школе</span>
+            </h2>
+            <p class="reveal d2" style="font-size:26px;color:#94a3b8;margin-top:20px;max-width:920px;line-height:1.45;">
+              Полностью готовая платформа: веб-кабинет завуча, Safari PWA для iPhone и Android APK с проверкой обновлений.
+            </p>
+
+            <div class="reveal d2" style="margin-top:38px;padding:20px 44px;border-radius:9999px;background:#ffffff;color:#0f172a;font-size:26px;font-weight:700;box-shadow:0 24px 60px rgba(37,99,235,0.42);">
+              https://classcheck-school.netlify.app →
+            </div>
+
+            <div class="reveal d3" style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px;width:1360px;margin-top:52px;text-align:left;">
+              <div class="dark-card" style="padding:24px 28px;">
+                <div style="font-size:14px;font-weight:700;color:#38bdf8;">ШАГ 1 · НАСТРОЙКА КАРТЫ</div>
+                <div style="font-size:20px;font-weight:700;color:#fff;margin-top:6px;">Задайте границы школы</div>
+                <div style="font-size:15px;color:#94a3b8;margin-top:6px;">4/5 точек по спутнику и время начала смены.</div>
+              </div>
+              <div class="dark-card" style="padding:24px 28px;">
+                <div style="font-size:14px;font-weight:700;color:#60a5fa;">ШАГ 2 · ИМПОРТ ШТАТА</div>
+                <div style="font-size:20px;font-weight:700;color:#fff;margin-top:6px;">Загрузите список из Excel</div>
+                <div style="font-size:15px;color:#94a3b8;margin-top:6px;">Раздайте сгенерированные логины и пароли.</div>
+              </div>
+              <div class="dark-card" style="padding:24px 28px;">
+                <div style="font-size:14px;font-weight:700;color:#34d399;">ШАГ 3 · ЖИВОЙ КОНТРОЛЬ</div>
+                <div style="font-size:20px;font-weight:700;color:#fff;margin-top:6px;">Смотрите табель онлайн</div>
+                <div style="font-size:15px;color:#94a3b8;margin-top:6px;">Первые отметки учителей в тот же день.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer" style="width:100%;">
+            <span>Спасибо за внимание! • Управление: ← → или Пробел, G — обзор слайдов, F — полный экран</span>
+            <span>10 / 10</span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Панель навигации презентации -->
+  <div class="deck-controls" aria-label="Управление слайдами">
+    <button class="deck-btn" id="prevBtn" title="Назад (←)">←</button>
+    <span class="deck-counter" id="slideCounter">1 / 10</span>
+    <button class="deck-btn" id="nextBtn" title="Вперёд (→)">→</button>
+    <button class="deck-btn" id="gridBtn" title="Все слайды (G)">⊞</button>
+    <button class="deck-btn" id="fsBtn" title="Полный экран (F)">⛶</button>
+  </div>
+
+  <!-- Сетка обзора слайдов -->
+  <div class="deck-overview" id="overviewModal">
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <div style="font-size:26px;font-weight:700;">Обзор слайдов — ClassCheck</div>
+      <button class="deck-btn" id="closeGridBtn" style="width:auto;padding:0 18px;height:38px;">Закрыть (Esc)</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <script>
+    (function () {
+      const stage = document.getElementById("deckStage");
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const counter = document.getElementById("slideCounter");
+      const progressBar = document.getElementById("progressBar");
+      const overviewModal = document.getElementById("overviewModal");
+      const overviewGrid = document.getElementById("overviewGrid");
+      let current = 0;
+
+      function fitStage() {
+        const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+        const offsetX = (window.innerWidth - 1920 * scale) / 2;
+        const offsetY = (window.innerHeight - 1080 * scale) / 2;
+        stage.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+      }
+
+      function renderOverview() {
+        overviewGrid.innerHTML = "";
+        slides.forEach((s, i) => {
+          const btn = document.createElement("button");
+          btn.className = "overview-item" + (i === current ? " current" : "");
+          btn.innerHTML = `<div style="font-size:12px;color:#38bdf8;font-weight:700;">СЛАЙД ${i + 1}</div><div style="font-size:18px;font-weight:700;margin-top:6px;">${s.dataset.title || ""}</div>`;
+          btn.addEventListener("click", () => {
+            goTo(i);
+            overviewModal.classList.remove("open");
+          });
+          overviewGrid.appendChild(btn);
+        });
+      }
+
+      function goTo(index, updateHash = true) {
+        const target = Math.max(0, Math.min(slides.length - 1, index));
+        slides.forEach((s, i) => s.classList.toggle("active", i === target));
+        current = target;
+        counter.textContent = `${current + 1} / ${slides.length}`;
+        progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+        if (updateHash) {
+          history.replaceState(null, "", `#slide-${current + 1}`);
+        }
+        renderOverview();
+      }
+
+      function syncFromHash() {
+        const m = window.location.hash.match(/^#slide-(\d+)$/);
+        if (m) {
+          const n = parseInt(m[1], 10) - 1;
+          if (!Number.isNaN(n)) goTo(n, false);
+        }
+      }
+
+      document.getElementById("prevBtn").addEventListener("click", () => goTo(current - 1));
+      document.getElementById("nextBtn").addEventListener("click", () => goTo(current + 1));
+      document.getElementById("gridBtn").addEventListener("click", () => {
+        renderOverview();
+        overviewModal.classList.toggle("open");
+      });
+      document.getElementById("closeGridBtn").addEventListener("click", () => {
+        overviewModal.classList.remove("open");
+      });
+      document.getElementById("fsBtn").addEventListener("click", () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+          e.preventDefault();
+          goTo(current + 1);
+        } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+          e.preventDefault();
+          goTo(current - 1);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          goTo(0);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          goTo(slides.length - 1);
+        } else if (e.key.toLowerCase() === "g") {
+          renderOverview();
+          overviewModal.classList.toggle("open");
+        } else if (e.key === "Escape") {
+          overviewModal.classList.remove("open");
+        } else if (e.key.toLowerCase() === "f") {
+          if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+          else document.exitFullscreen?.();
+        }
+      });
+
+      window.addEventListener("resize", fitStage);
+      window.addEventListener("hashchange", syncFromHash);
+      fitStage();
+      syncFromHash();
+      renderOverview();
+    })();
+  </script>
+</body>
+</html>

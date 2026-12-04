@@ -15,14 +15,14 @@ void main() {
       version: '1.0.9',
       build: AppConfig.appBuild + 1,
       mandatory: false,
-      apkUrl: 'https://classcheck-school.netlify.app/apps',
+      apkUrl: 'https://phant0mcyber01-hud.github.io/ClassCheck/apps',
       notes: 'Update',
     );
     const same = AppUpdateInfo(
       version: AppConfig.appVersion,
       build: AppConfig.appBuild,
       mandatory: false,
-      apkUrl: 'https://classcheck-school.netlify.app/apps',
+      apkUrl: 'https://phant0mcyber01-hud.github.io/ClassCheck/apps',
       notes: 'Same',
     );
     expect(newer.hasUpdate, isTrue);
