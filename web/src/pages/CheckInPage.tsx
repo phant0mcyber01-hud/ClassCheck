@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
@@ -24,11 +24,16 @@ import { detectPlatform, logTelemetry } from "../telemetry";
 import type { BiometricDevice, EventType } from "../types";
 import { detectIosInAppBrowser, formatTime, humanError } from "../utils";
 import {
-  checkInWithServerBiometric,
   fetchBiometricStatus,
+  prefetchAuthOptions,
+  prefetchRegisterOptions,
   registerServerBiometric,
   resetUserBiometricDevice,
+  signBiometricAssertion,
+  submitVerifiedCheckIn,
   verifyServerBiometricOnly,
+  type AuthOptionsCache,
+  type RegisterOptionsCache,
 } from "../webauthn";
 
 interface TodayState {
@@ -210,25 +215,59 @@ export default function CheckInPage() {
     }
   }, [s]);
 
+  const regOptionsRef = useRef<RegisterOptionsCache | null>(null);
+  const authOptionsRef = useRef<AuthOptionsCache | null>(null);
+
+  const prefetchChallenge = useCallback(async (device: BiometricDevice | null) => {
+    try {
+      if (!device) {
+        authOptionsRef.current = null;
+        regOptionsRef.current = await prefetchRegisterOptions();
+      } else {
+        regOptionsRef.current = null;
+        authOptionsRef.current = await prefetchAuthOptions();
+      }
+    } catch {
+      // Фоновая предзагрузка не должна показывать ошибку до нажатия кнопки
+    }
+  }, []);
+
   const loadBiometric = useCallback(async () => {
     setLoadingBio(true);
     setBioLoadError(null);
     try {
       const devices = await fetchBiometricStatus();
-      setBoundDevice(devices[0] ?? null);
+      const first = devices[0] ?? null;
+      setBoundDevice(first);
+      void prefetchChallenge(first);
     } catch (err) {
       setBioLoadError(humanError(err));
       setBoundDevice(null);
     } finally {
       setLoadingBio(false);
     }
-  }, []);
+  }, [prefetchChallenge]);
 
   useEffect(() => {
     loadToday();
     refreshLocation();
     loadBiometric();
   }, [loadToday, refreshLocation, loadBiometric]);
+
+  useEffect(() => {
+    if (loadingBio) return;
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") {
+        void prefetchChallenge(boundDevice);
+      }
+    };
+    const timer = window.setInterval(refreshIfVisible, 80_000);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
+  }, [boundDevice, loadingBio, prefetchChallenge]);
 
   const hasPolygon = isValidPolygon(s.geofence_polygon);
   const inZone = distance !== null && (hasPolygon ? distance <= 0 : distance <= s.radius_meters);
@@ -241,10 +280,13 @@ export default function CheckInPage() {
     setTestingBio(true);
     try {
       if (!boundDevice) {
-        const device = await registerServerBiometric();
+        const cachedReg = regOptionsRef.current;
+        regOptionsRef.current = null;
+        const device = await registerServerBiometric(cachedReg);
         setBoundDevice(device);
         setBioLoadError(null);
         setActionSuccess(`Устройство «${device.device_label}» привязано к базе данных школы`);
+        void prefetchChallenge(device);
         void logTelemetry({
           level: "info",
           eventName: "bio.register_ok",
@@ -253,8 +295,11 @@ export default function CheckInPage() {
           metadata: { platform, authMethod, device_label: device.device_label },
         });
       } else {
-        const res = await verifyServerBiometricOnly();
+        const cachedAuth = authOptionsRef.current;
+        authOptionsRef.current = null;
+        const res = await verifyServerBiometricOnly(cachedAuth);
         setActionSuccess(`Подпись ${authMethod} подтверждена сервером (${res.device_label})`);
+        void prefetchChallenge(boundDevice);
         void logTelemetry({
           level: "info",
           eventName: "bio.verify_ok",
@@ -266,6 +311,7 @@ export default function CheckInPage() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setActionError(msg);
+      void prefetchChallenge(boundDevice);
       void logTelemetry({
         level: "warn",
         eventName: "bio.test_error",
@@ -287,6 +333,7 @@ export default function CheckInPage() {
       await resetUserBiometricDevice();
       setBoundDevice(null);
       setActionSuccess("Привязка устройства удалена из базы данных");
+      void prefetchChallenge(null);
       void logTelemetry({
         level: "info",
         eventName: "bio.unlinked",
@@ -309,10 +356,19 @@ export default function CheckInPage() {
       setActionError("Отметка невозможна: отсутствует подключение к сети");
       return;
     }
+    if (!boundDevice) {
+      setActionError("Сначала привяжите телефон к базе (нажмите «Привязать Face ID / Отпечаток к базе» выше)");
+      return;
+    }
 
     setSubmitting(true);
     try {
-      // 1. Свежий замер GPS
+      // 1. Сначала вызываем Face ID / Отпечаток (в момент клика, чтобы iOS Safari не сбросил user-gesture)
+      const cachedAuth = authOptionsRef.current;
+      authOptionsRef.current = null;
+      const signed = await signBiometricAssertion(cachedAuth);
+
+      // 2. Свежий замер GPS
       const freshFix = await measureBestGps();
       const geo = evaluateGeofence(freshFix.lat, freshFix.lng, s);
       const dist = geo.distanceMeters;
@@ -327,12 +383,8 @@ export default function CheckInPage() {
         );
       }
 
-      if (!boundDevice) {
-        throw new Error("Сначала привяжите телефон к базе (нажмите «Привязать Face ID / Отпечаток к базе» выше)");
-      }
-
-      // 2-3. Серверная криптографическая проверка подписи WebAuthn + фиксация отметки с GPS в БД
-      const res = await checkInWithServerBiometric(eventType, freshFix.lat, freshFix.lng);
+      // 3. Серверная криптографическая проверка подписи WebAuthn + фиксация отметки с GPS в БД
+      const res = await submitVerifiedCheckIn(eventType, freshFix.lat, freshFix.lng, signed);
 
       await loadToday();
       navigator.vibrate?.(15);
@@ -362,6 +414,7 @@ export default function CheckInPage() {
         metadata: { eventType, platform },
       });
     } finally {
+      void prefetchChallenge(boundDevice);
       setSubmitting(false);
     }
   }
@@ -463,6 +516,20 @@ export default function CheckInPage() {
           </div>
         </div>
 
+        {actionError && (
+          <div role="alert" className="error flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+        )}
+
+        {actionSuccess && (
+          <div role="status" className="success flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{actionSuccess}</span>
+          </div>
+        )}
+
         {/* Статус геозоны */}
         <motion.div
           initial={{ opacity: 0, y: 6 }}
@@ -548,20 +615,6 @@ export default function CheckInPage() {
                   : `Приход: ${formatTime(today.first_in, tz)} • Уход: ${formatTime(today.last_timestamp, tz)}`}
           </div>
         </div>
-
-        {actionError && (
-          <div className="error flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{actionError}</span>
-          </div>
-        )}
-
-        {actionSuccess && (
-          <div className="success flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{actionSuccess}</span>
-          </div>
-        )}
 
         {/* Кнопки отметки с биометрией */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

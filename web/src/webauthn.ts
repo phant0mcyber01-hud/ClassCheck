@@ -18,32 +18,41 @@ function fromBase64Url(input: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-async function assertPlatformBiometricSupported(): Promise<void> {
+function assertWebAuthnApiSupported(): void {
   if (
     typeof window === "undefined" ||
     !("PublicKeyCredential" in window) ||
-    typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function"
+    !navigator.credentials ||
+    typeof navigator.credentials.create !== "function" ||
+    typeof navigator.credentials.get !== "function"
   ) {
     throw new Error("Биометрия (WebAuthn) не поддерживается этим браузером. Используйте Safari на iPhone или Chrome на Android");
   }
-  const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-  if (!available) {
-    throw new Error(
-      "На этом устройстве не настроена биометрия (Face ID / Touch ID / отпечаток) или код-пароль экрана. Включите защиту экрана в настройках телефона",
-    );
+}
+
+async function isPlatformAuthenticatorAvailable(): Promise<boolean> {
+  try {
+    if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function") {
+      return true;
+    }
+    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch {
+    return true;
   }
 }
 
-function mapWebAuthnDomError(err: unknown, bound: boolean): Error {
+function mapWebAuthnDomError(err: unknown, bound: boolean, platformAvailable: boolean): Error {
   const domErr = err as DOMException | Error;
   const name = (domErr as DOMException)?.name ?? "";
   if (name === "NotSupportedError" || name === "SecurityError") {
     return new Error(
-      "Face ID / биометрия недоступна в этом режиме браузера. Закройте приватный режим и откройте сайт по HTTPS в Safari или Chrome",
+      "Face ID / биометрия недоступна в этом режиме браузера. Закройте Частный доступ и откройте сайт по HTTPS в Safari или Chrome",
     );
   }
   if (name === "ConstraintError") {
-    return new Error("Включите Face ID / отпечаток или код-пароль экрана в настройках телефона");
+    return new Error(
+      "На iPhone включите Face ID / код-пароль и «Пароли и связка ключей» (Настройки → Apple ID → iCloud)",
+    );
   }
   if (name === "InvalidStateError") {
     return new Error("Это устройство уже привязано к учётной записи в базе данных");
@@ -56,10 +65,15 @@ function mapWebAuthnDomError(err: unknown, bound: boolean): Error {
     );
   }
   if (name === "NotAllowedError" || name === "AbortError") {
+    if (!platformAvailable) {
+      return new Error(
+        "iPhone не разрешил создание ключа Face ID. Проверьте: 1) открыт обычный Safari (не Частный доступ и не Telegram), 2) включён код-пароль экрана и Face ID, 3) включена «Связка ключей» (Настройки → Apple ID → iCloud → Пароли и связка ключей)",
+      );
+    }
     return new Error(
       bound
         ? "Проверка Face ID / отпечатка отменена или на этом телефоне отсутствует привязанный ключ"
-        : "Привязка Face ID / отпечатка отменена",
+        : "Привязка Face ID / отпечатка отменена или истекло время ожидания нажатия",
     );
   }
   return new Error(domErr?.message || "Ошибка биометрической проверки");
@@ -92,8 +106,31 @@ export async function fetchBiometricStatus(): Promise<BiometricDevice[]> {
   return res.devices ?? [];
 }
 
-export async function registerServerBiometric(): Promise<BiometricDevice> {
-  await assertPlatformBiometricSupported();
+export interface RegisterOptionsCache {
+  challenge: string;
+  rp: { id: string; name: string };
+  user: { id: string; name: string; displayName: string };
+  fetchedAt: number;
+}
+
+export interface AuthOptionsCache {
+  challenge: string;
+  rp_id: string;
+  allowCredentials: Array<{ id: string; type: "public-key" }>;
+  fetchedAt: number;
+}
+
+export interface SignedBiometricAssertion {
+  credential_id: string;
+  authenticator_data: string;
+  client_data_json: string;
+  signature: string;
+}
+
+const CHALLENGE_PREFETCH_MAX_AGE_MS = 90_000;
+
+export async function prefetchRegisterOptions(): Promise<RegisterOptionsCache> {
+  assertWebAuthnApiSupported();
   const rpId = window.location.hostname;
   const options = await invokePasskey<{
     challenge: string;
@@ -103,7 +140,33 @@ export async function registerServerBiometric(): Promise<BiometricDevice> {
     action: "register_options",
     rp_id: rpId,
   });
+  return { ...options, fetchedAt: Date.now() };
+}
 
+export async function prefetchAuthOptions(): Promise<AuthOptionsCache> {
+  assertWebAuthnApiSupported();
+  const rpId = window.location.hostname;
+  const opts = await invokePasskey<{
+    challenge: string;
+    rp_id: string;
+    allowCredentials: Array<{ id: string; type: "public-key" }>;
+  }>({
+    action: "auth_options",
+    rp_id: rpId,
+  });
+  return { ...opts, fetchedAt: Date.now() };
+}
+
+export async function registerServerBiometric(
+  prefetched?: RegisterOptionsCache | null,
+): Promise<BiometricDevice> {
+  assertWebAuthnApiSupported();
+  const options =
+    prefetched && Date.now() - prefetched.fetchedAt < CHALLENGE_PREFETCH_MAX_AGE_MS
+      ? prefetched
+      : await prefetchRegisterOptions();
+
+  // Вызываем navigator.credentials.create сразу, не тратя user-gesture на лишние await перед ним
   let cred: PublicKeyCredential | null;
   try {
     cred = (await navigator.credentials.create({
@@ -129,7 +192,8 @@ export async function registerServerBiometric(): Promise<BiometricDevice> {
       },
     })) as PublicKeyCredential | null;
   } catch (err) {
-    throw mapWebAuthnDomError(err, false);
+    const available = await isPlatformAuthenticatorAvailable();
+    throw mapWebAuthnDomError(err, false, available);
   }
 
   if (!cred) throw new Error("Не удалось создать биометрический ключ устройства");
@@ -146,23 +210,16 @@ export async function registerServerBiometric(): Promise<BiometricDevice> {
   return verifyRes.device;
 }
 
-async function signChallengeWithDevice(): Promise<{
-  credential_id: string;
-  authenticator_data: string;
-  client_data_json: string;
-  signature: string;
-}> {
-  await assertPlatformBiometricSupported();
-  const rpId = window.location.hostname;
-  const opts = await invokePasskey<{
-    challenge: string;
-    rp_id: string;
-    allowCredentials: Array<{ id: string; type: "public-key" }>;
-  }>({
-    action: "auth_options",
-    rp_id: rpId,
-  });
+export async function signBiometricAssertion(
+  prefetched?: AuthOptionsCache | null,
+): Promise<SignedBiometricAssertion> {
+  assertWebAuthnApiSupported();
+  const opts =
+    prefetched && Date.now() - prefetched.fetchedAt < CHALLENGE_PREFETCH_MAX_AGE_MS
+      ? prefetched
+      : await prefetchAuthOptions();
 
+  // Вызываем navigator.credentials.get сразу в момент клика (критично для iOS Safari)
   let assertion: PublicKeyCredential | null;
   try {
     assertion = (await navigator.credentials.get({
@@ -179,7 +236,8 @@ async function signChallengeWithDevice(): Promise<{
       },
     })) as PublicKeyCredential | null;
   } catch (err) {
-    throw mapWebAuthnDomError(err, true);
+    const available = await isPlatformAuthenticatorAvailable();
+    throw mapWebAuthnDomError(err, true, available);
   }
 
   if (!assertion) throw new Error("Биометрическая проверка не пройдена");
@@ -192,20 +250,22 @@ async function signChallengeWithDevice(): Promise<{
   };
 }
 
-export async function verifyServerBiometricOnly(): Promise<{ device_label: string }> {
-  const signed = await signChallengeWithDevice();
+export async function verifyServerBiometricOnly(
+  prefetched?: AuthOptionsCache | null,
+): Promise<{ device_label: string }> {
+  const signed = await signBiometricAssertion(prefetched);
   return invokePasskey<{ ok: true; device_label: string }>({
     action: "verify_only",
     ...signed,
   });
 }
 
-export async function checkInWithServerBiometric(
+export async function submitVerifiedCheckIn(
   eventType: EventType,
   lat: number,
   lng: number,
+  signed: SignedBiometricAssertion,
 ): Promise<{ log: AttendanceLog; device_label: string }> {
-  const signed = await signChallengeWithDevice();
   return invokePasskey<{ ok: true; log: AttendanceLog; device_label: string }>({
     action: "verify_and_checkin",
     event_type: eventType,
@@ -214,6 +274,16 @@ export async function checkInWithServerBiometric(
     is_mocked: false,
     ...signed,
   });
+}
+
+export async function checkInWithServerBiometric(
+  eventType: EventType,
+  lat: number,
+  lng: number,
+  prefetched?: AuthOptionsCache | null,
+): Promise<{ log: AttendanceLog; device_label: string }> {
+  const signed = await signBiometricAssertion(prefetched);
+  return submitVerifiedCheckIn(eventType, lat, lng, signed);
 }
 
 export async function resetUserBiometricDevice(userId?: string): Promise<void> {
