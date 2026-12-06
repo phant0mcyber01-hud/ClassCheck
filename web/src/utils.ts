@@ -170,6 +170,10 @@ const SENSITIVE_META_KEYS = new Set([
   "client_data_json",
   "public_key_spki",
   "challenge",
+  "descriptor",
+  "descriptor_2",
+  "face_descriptor",
+  "embedding",
 ]);
 
 /**
@@ -249,6 +253,7 @@ const ERRORS: Record<string, string> = {
   LOG_ANNULLED: "Запись уже аннулирована",
   CANNOT_DEMOTE_SELF: "Нельзя деактивировать себя или снять с себя роль завуча",
   BIOMETRIC_DEVICE_BOUND: "К аккаунту привязан телефон: отметка возможна только с подтверждением Face ID / отпечатка",
+  FACE_PROFILE_BOUND: "К аккаунту привязано лицо в базе: отметка возможна только через камеру на сайте",
   INVALID_TIMEZONE: "Указан некорректный часовой пояс школы",
   INVALID_SCHOOL_NAME: "Укажите корректное название школы",
   INVALID_FULL_NAME: "ФИО сотрудника должно содержать от 1 до 120 символов",

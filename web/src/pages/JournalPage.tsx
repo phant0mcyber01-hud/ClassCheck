@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Ban, Edit3, Eye, EyeOff, Fingerprint, History, Loader2, LogIn, LogOut, MapPin, Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { Ban, Edit3, Eye, EyeOff, Fingerprint, History, Loader2, LogIn, LogOut, MapPin, Plus, RefreshCw, ScanFace, ShieldCheck } from "lucide-react";
 import { useAuth } from "../auth";
 import { HistoryModal, LogEditModal, type EditModalMode } from "../components/LogAuditModal";
 import { Avatar, PageTransition, useScreenSize } from "../components/ui";
@@ -202,6 +202,11 @@ export default function JournalPage() {
                       <Edit3 className="h-3 w-3" />
                       Ручная правка
                     </button>
+                  ) : l.credential_id?.startsWith("face:") ? (
+                    <span className="badge ok">
+                      <ScanFace className="h-3.5 w-3.5" />
+                      Лицо БД + GPS
+                    </span>
                   ) : l.biometric_verified ? (
                     <span className="badge ok">
                       <ShieldCheck className="h-3.5 w-3.5" />
@@ -327,6 +332,11 @@ export default function JournalPage() {
                           <Edit3 className="h-3 w-3" />
                           Ручная правка
                         </button>
+                      ) : l.credential_id?.startsWith("face:") ? (
+                        <span className="badge ok">
+                          <ScanFace className="h-3.5 w-3.5" />
+                          Лицо БД + GPS
+                        </span>
                       ) : l.biometric_verified ? (
                         <span className="badge ok">
                           <ShieldCheck className="h-3.5 w-3.5" />

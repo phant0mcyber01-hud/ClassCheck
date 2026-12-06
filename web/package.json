@@ -7,11 +7,12 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/utils_and_pii.test.mjs tests/staff_import.test.mjs tests/geo.test.mjs tests/webauthn_crypto.test.mjs"
+    "test": "node --test tests/utils_and_pii.test.mjs tests/staff_import.test.mjs tests/geo.test.mjs tests/webauthn_crypto.test.mjs tests/face_math.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
     "@types/leaflet": "^1.9.23",
+    "@vladmandic/face-api": "^1.7.15",
     "clsx": "^2.1.1",
     "exceljs": "^4.4.0",
     "framer-motion": "^14.14.0",

@@ -38,6 +38,10 @@ const migration8 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261204000003_security_audit_fixes.sql"),
   "utf8",
 );
+const migration9 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261206000001_face_recognition.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
@@ -71,6 +75,7 @@ async function createDb() {
   await db.exec(migration6);
   await db.exec(migration7);
   await db.exec(migration8);
+  await db.exec(migration9);
 
   await db.exec(`
     insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
@@ -607,4 +612,54 @@ test("security audit: уникальность устройства, запре�
   );
   const tel = await as(DEV_1, "select metadata from app_telemetry_logs where event_name = 'bio.debug'");
   assert.deepEqual(tel.rows[0].metadata, { safe: "ok" });
+});
+
+test("распознавание лица: column-level защита descriptor, RLS по школам и запрет обхода register_attendance", async () => {
+  const { db, as } = await createDb();
+  const vec128 = `ARRAY[${Array.from({ length: 128 }, (_, i) => ((i % 7) * 0.03 + 0.05).toFixed(4)).join(",")}]::double precision[]`;
+
+  await db.exec(`
+    insert into public.user_face_profiles (user_id, school_id, descriptor, device_label, registered_by) values
+      ('${TEACHER_1}', '${SCHOOL_1}', ${vec128}, 'iPhone (iOS) • Камера', '${TEACHER_1}'),
+      ('${TEACHER_OTHER}', '${SCHOOL_2}', ${vec128}, 'Android • Камера', '${TEACHER_OTHER}');
+  `);
+
+  // 1. authenticated НЕ может читать столбец descriptor напрямую (column-level security)
+  await assert.rejects(
+    as(TEACHER_1, "select descriptor from user_face_profiles"),
+    /permission denied/,
+  );
+  await assert.rejects(
+    as(ADMIN_1, "select descriptor from user_face_profiles"),
+    /permission denied/,
+  );
+
+  // 2. Метаданные профиля доступны: учитель видит только себя, завуч — только свою школу
+  const t1Face = await as(TEACHER_1, "select user_id, device_label from user_face_profiles");
+  assert.equal(t1Face.rows.length, 1);
+  assert.equal(t1Face.rows[0].user_id, TEACHER_1);
+
+  const a1Face = await as(ADMIN_1, "select user_id from user_face_profiles");
+  assert.equal(a1Face.rows.length, 1);
+  assert.equal(a1Face.rows[0].user_id, TEACHER_1);
+
+  // 3. Прямая вставка/удаление запрещены
+  await assert.rejects(
+    as(TEACHER_1, `delete from user_face_profiles where user_id = '${TEACHER_1}'`),
+    /permission denied/,
+  );
+
+  // 4. Обход через старый RPC register_attendance блокируется (FACE_PROFILE_BOUND)
+  await assert.rejects(
+    as(TEACHER_1, "select * from register_attendance('check_in', 55.751244, 37.618423, false)"),
+    /FACE_PROFILE_BOUND/,
+  );
+
+  // 5. Поля descriptor вычищаются из телеметрии
+  await as(
+    TEACHER_1,
+    `select log_telemetry('info', 'face.debug', 'ok', 'iPhone (iOS)', 'Safari', '/checkin', '{"descriptor":[0.1,0.2],"descriptor_2":[0.3],"ok":true}'::jsonb)`,
+  );
+  const tel = await as(DEV_1, "select metadata from app_telemetry_logs where event_name = 'face.debug'");
+  assert.deepEqual(tel.rows[0].metadata, { ok: true });
 });

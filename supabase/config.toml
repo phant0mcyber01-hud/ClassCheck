@@ -26,3 +26,6 @@ verify_jwt = true
 
 [functions.webauthn-passkey]
 verify_jwt = true
+
+[functions.face-verify]
+verify_jwt = true

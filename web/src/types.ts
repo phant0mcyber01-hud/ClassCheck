@@ -53,6 +53,17 @@ export interface BiometricDevice {
   last_used_at: string | null;
 }
 
+export interface FaceProfile {
+  id: string;
+  user_id: string;
+  school_id?: string;
+  device_label: string;
+  registered_by?: string | null;
+  created_at: string;
+  updated_at: string;
+  last_used_at: string | null;
+}
+
 export interface LogHistory {
   id: string;
   log_id: string;

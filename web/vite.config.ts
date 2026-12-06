@@ -13,6 +13,7 @@ export default defineConfig({
           ui: ["framer-motion", "lucide-react"],
           maps: ["leaflet"],
           excel: ["exceljs", "jszip"],
+          faceapi: ["@vladmandic/face-api"],
         },
       },
     },

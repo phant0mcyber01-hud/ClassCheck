@@ -1,40 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
+  Camera,
   CheckCircle2,
   Clock,
-  Fingerprint,
-  KeyRound,
   Loader2,
   LogIn,
   LogOut,
   MapPin,
   RefreshCw,
+  ScanFace,
   ShieldCheck,
-  Smartphone,
   WifiOff,
   XCircle,
 } from "lucide-react";
 import { useAuth } from "../auth";
+import { FaceScannerModal, type FaceScanResult } from "../components/FaceScannerModal";
 import { PageTransition } from "../components/ui";
+import {
+  fetchFaceProfileStatus,
+  registerFaceProfile,
+  resetUserFaceProfile,
+  verifyFaceAndCheckIn,
+  verifyFaceOnly,
+} from "../faceAuth";
 import { evaluateGeofence, isValidPolygon } from "../geo";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
-import type { BiometricDevice, EventType } from "../types";
+import type { EventType, FaceProfile } from "../types";
 import { detectIosInAppBrowser, formatTime, humanError } from "../utils";
-import {
-  fetchBiometricStatus,
-  prefetchAuthOptions,
-  prefetchRegisterOptions,
-  registerServerBiometric,
-  resetUserBiometricDevice,
-  signBiometricAssertion,
-  submitVerifiedCheckIn,
-  verifyServerBiometricOnly,
-  type AuthOptionsCache,
-  type RegisterOptionsCache,
-} from "../webauthn";
 
 interface TodayState {
   last_event: EventType | null;
@@ -48,6 +43,11 @@ interface GpsFix {
   accuracy: number;
 }
 
+type ScannerTask =
+  | { kind: "register" }
+  | { kind: "verify_only" }
+  | { kind: "checkin"; eventType: EventType };
+
 function getOnePosition(timeoutMs: number): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -58,19 +58,16 @@ function getOnePosition(timeoutMs: number): Promise<GeolocationPosition> {
   });
 }
 
+/** До 3 замеров GPS за ~4.5 сек, выбираем замер с лучшей точностью */
 async function measureBestGps(): Promise<GpsFix> {
   if (!navigator.geolocation) {
-    throw new Error("Браузер не поддерживает определение геолокации");
+    throw new Error("Геолокация не поддерживается браузером");
   }
-  if (!window.isSecureContext && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
-    throw new Error("Для работы GPS и Face ID сайт должен открываться по защищённому соединению HTTPS");
-  }
-
   const fixes: GpsFix[] = [];
   const deadline = Date.now() + 4500;
   let lastErr: GeolocationPositionError | null = null;
 
-  while (fixes.length < 3 && Date.now() < deadline) {
+  for (let i = 0; i < 3 && Date.now() < deadline; i++) {
     const remaining = Math.max(1500, deadline - Date.now());
     try {
       const pos = await getOnePosition(remaining);
@@ -79,17 +76,15 @@ async function measureBestGps(): Promise<GpsFix> {
         lng: pos.coords.longitude,
         accuracy: pos.coords.accuracy,
       });
+      if (pos.coords.accuracy <= 25 && fixes.length >= 2) break;
     } catch (e) {
-      const geoErr = e as GeolocationPositionError;
-      lastErr = geoErr;
-      if (geoErr?.code === 1) {
+      lastErr = e as GeolocationPositionError;
+      if (lastErr.code === 1) {
         throw new Error("Нет разрешения на геолокацию. Разрешите доступ к GPS в настройках браузера");
       }
-      if (fixes.length > 0) break;
+      break;
     }
-    if (fixes.length < 3 && Date.now() + 400 < deadline) {
-      await new Promise((r) => setTimeout(r, 450));
-    }
+    if (i < 2) await new Promise((r) => setTimeout(r, 600));
   }
 
   if (fixes.length === 0) {
@@ -103,16 +98,6 @@ async function measureBestGps(): Promise<GpsFix> {
   return fixes[0];
 }
 
-function authMethodLabel(platform: ReturnType<typeof detectPlatform>): string {
-  if (platform === "iPhone (iOS)" || platform === "iPad (iOS)") {
-    return "Face ID / Touch ID / Код-пароль";
-  }
-  if (platform === "Android") {
-    return "Отпечаток / Лицо / Пароль";
-  }
-  return "Windows Hello / Touch ID / PIN";
-}
-
 function translateRpcError(msg: string): string {
   if (msg.includes("MOCK_LOCATION")) return "Обнаружена подмена GPS. Отметка заблокирована";
   if (msg.includes("OUT_OF_ZONE")) {
@@ -121,8 +106,11 @@ function translateRpcError(msg: string): string {
   }
   if (msg.includes("ALREADY_CHECKED_IN")) return "Приход уже отмечен";
   if (msg.includes("NOT_CHECKED_IN")) return "Сначала отметьте приход";
+  if (msg.includes("FACE_PROFILE_BOUND")) {
+    return "К аккаунту привязано лицо в базе: отметка возможна только через камеру";
+  }
   if (msg.includes("BIOMETRIC_DEVICE_BOUND")) {
-    return "К аккаунту привязан телефон: отметка возможна только с подтверждением Face ID / отпечатка";
+    return "К аккаунту привязан телефон: отметка возможна только с подтверждением личности";
   }
   if (msg.includes("USER_INACTIVE")) return "Учётная запись деактивирована";
   if (msg.includes("SCHOOL_NOT_SET")) return "Учётная запись не привязана к школе";
@@ -136,7 +124,6 @@ export default function CheckInPage() {
   const tz = s.timezone;
   const platform = detectPlatform();
   const iosInApp = detectIosInAppBrowser();
-  const authMethod = authMethodLabel(platform);
   const isAdminOrDev = profile!.role === "admin" || profile!.role === "developer";
 
   const [today, setToday] = useState<TodayState | null>(null);
@@ -147,12 +134,12 @@ export default function CheckInPage() {
   const [distance, setDistance] = useState<number | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
 
-  const [boundDevice, setBoundDevice] = useState<BiometricDevice | null>(null);
-  const [loadingBio, setLoadingBio] = useState(true);
-  const [bioLoadError, setBioLoadError] = useState<string | null>(null);
-  const [testingBio, setTestingBio] = useState(false);
+  const [faceProfile, setFaceProfile] = useState<FaceProfile | null>(null);
+  const [loadingFace, setLoadingFace] = useState(true);
+  const [faceLoadError, setFaceLoadError] = useState<string | null>(null);
+  const [resettingFace, setResettingFace] = useState(false);
 
-  const [submitting, setSubmitting] = useState(false);
+  const [scannerTask, setScannerTask] = useState<ScannerTask | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [online, setOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
@@ -215,207 +202,162 @@ export default function CheckInPage() {
     }
   }, [s]);
 
-  const regOptionsRef = useRef<RegisterOptionsCache | null>(null);
-  const authOptionsRef = useRef<AuthOptionsCache | null>(null);
-
-  const prefetchChallenge = useCallback(async (device: BiometricDevice | null) => {
+  const loadFaceProfile = useCallback(async () => {
+    setLoadingFace(true);
+    setFaceLoadError(null);
     try {
-      if (!device) {
-        authOptionsRef.current = null;
-        regOptionsRef.current = await prefetchRegisterOptions();
-      } else {
-        regOptionsRef.current = null;
-        authOptionsRef.current = await prefetchAuthOptions();
-      }
-    } catch {
-      // Фоновая предзагрузка не должна показывать ошибку до нажатия кнопки
+      const fp = await fetchFaceProfileStatus();
+      setFaceProfile(fp);
+    } catch (err) {
+      setFaceLoadError(humanError(err));
+      setFaceProfile(null);
+    } finally {
+      setLoadingFace(false);
     }
   }, []);
-
-  const loadBiometric = useCallback(async () => {
-    setLoadingBio(true);
-    setBioLoadError(null);
-    try {
-      const devices = await fetchBiometricStatus();
-      const first = devices[0] ?? null;
-      setBoundDevice(first);
-      void prefetchChallenge(first);
-    } catch (err) {
-      setBioLoadError(humanError(err));
-      setBoundDevice(null);
-    } finally {
-      setLoadingBio(false);
-    }
-  }, [prefetchChallenge]);
 
   useEffect(() => {
     loadToday();
     refreshLocation();
-    loadBiometric();
-  }, [loadToday, refreshLocation, loadBiometric]);
-
-  useEffect(() => {
-    if (loadingBio) return;
-    const refreshIfVisible = () => {
-      if (document.visibilityState === "visible") {
-        void prefetchChallenge(boundDevice);
-      }
-    };
-    const timer = window.setInterval(refreshIfVisible, 80_000);
-    document.addEventListener("visibilitychange", refreshIfVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshIfVisible);
-    };
-  }, [boundDevice, loadingBio, prefetchChallenge]);
+    loadFaceProfile();
+  }, [loadToday, refreshLocation, loadFaceProfile]);
 
   const hasPolygon = isValidPolygon(s.geofence_polygon);
   const inZone = distance !== null && (hasPolygon ? distance <= 0 : distance <= s.radius_meters);
   const isInside = today?.last_event === "check_in";
-  const canAct = online && inZone && !locating && !submitting && !testingBio && !loadingToday && !loadingBio;
+  const busy = resettingFace || scannerTask !== null;
+  const canAct = online && inZone && !locating && !busy && !loadingToday && !loadingFace;
 
-  async function handleBiometricAction() {
-    setActionError(null);
-    setActionSuccess(null);
-    setTestingBio(true);
-    try {
-      if (!boundDevice) {
-        const cachedReg = regOptionsRef.current;
-        regOptionsRef.current = null;
-        const device = await registerServerBiometric(cachedReg);
-        setBoundDevice(device);
-        setBioLoadError(null);
-        setActionSuccess(`Устройство «${device.device_label}» привязано к базе данных школы`);
-        void prefetchChallenge(device);
-        void logTelemetry({
-          level: "info",
-          eventName: "bio.register_ok",
-          message: `Привязка устройства в БД: ${device.device_label}`,
-          route: "/checkin",
-          metadata: { platform, authMethod, device_label: device.device_label },
-        });
-      } else {
-        const cachedAuth = authOptionsRef.current;
-        authOptionsRef.current = null;
-        const res = await verifyServerBiometricOnly(cachedAuth);
-        setActionSuccess(`Подпись ${authMethod} подтверждена сервером (${res.device_label})`);
-        void prefetchChallenge(boundDevice);
-        void logTelemetry({
-          level: "info",
-          eventName: "bio.verify_ok",
-          message: `Серверная проверка биометрии: ${res.device_label}`,
-          route: "/checkin",
-          metadata: { platform, authMethod, device_label: res.device_label },
-        });
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setActionError(msg);
-      void prefetchChallenge(boundDevice);
-      void logTelemetry({
-        level: "warn",
-        eventName: "bio.test_error",
-        message: msg,
-        route: "/checkin",
-        metadata: { platform, authMethod },
-      });
-    } finally {
-      setTestingBio(false);
-    }
-  }
-
-  async function handleResetBiometric() {
-    if (!isAdminOrDev) return;
-    setActionError(null);
-    setActionSuccess(null);
-    setTestingBio(true);
-    try {
-      await resetUserBiometricDevice();
-      setBoundDevice(null);
-      setActionSuccess("Привязка устройства удалена из базы данных");
-      void prefetchChallenge(null);
-      void logTelemetry({
-        level: "info",
-        eventName: "bio.unlinked",
-        message: "Удалена привязка биометрии устройства из БД",
-        route: "/checkin",
-        metadata: { platform },
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setActionError(msg);
-    } finally {
-      setTestingBio(false);
-    }
-  }
-
-  async function handleMark(eventType: EventType) {
+  function openMarkScanner(eventType: EventType) {
     setActionError(null);
     setActionSuccess(null);
     if (!navigator.onLine) {
       setActionError("Отметка невозможна: отсутствует подключение к сети");
       return;
     }
-    if (!boundDevice) {
-      setActionError("Сначала привяжите телефон к базе (нажмите «Привязать Face ID / Отпечаток к базе» выше)");
+    if (!faceProfile) {
+      setActionError("Сначала зарегистрируйте лицо в базе (нажмите «Зарегистрировать лицо (камера)» выше)");
+      return;
+    }
+    setScannerTask({ kind: "checkin", eventType });
+  }
+
+  async function handleResetFace() {
+    if (!isAdminOrDev) return;
+    setActionError(null);
+    setActionSuccess(null);
+    setResettingFace(true);
+    try {
+      await resetUserFaceProfile();
+      setFaceProfile(null);
+      setActionSuccess("Эталон лица удалён из базы данных");
+      void logTelemetry({
+        level: "info",
+        eventName: "face.reset_ok",
+        message: "Удалён профиль лица из БД",
+        route: "/checkin",
+        metadata: { platform },
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setResettingFace(false);
+    }
+  }
+
+  async function handleFaceCaptured(result: FaceScanResult) {
+    const task = scannerTask;
+    if (!task) return;
+
+    if (task.kind === "register") {
+      const saved = await registerFaceProfile(result.descriptor);
+      setFaceProfile(saved);
+      setFaceLoadError(null);
+      setScannerTask(null);
+      setActionError(null);
+      setActionSuccess("Эталон лица сохранён в базе данных школы");
+      void logTelemetry({
+        level: "info",
+        eventName: "face.register_ok",
+        message: "Регистрация лица через камеру успешна",
+        route: "/checkin",
+        metadata: { platform },
+      });
       return;
     }
 
-    setSubmitting(true);
-    try {
-      // 1. Сначала вызываем Face ID / Отпечаток (в момент клика, чтобы iOS Safari не сбросил user-gesture)
-      const cachedAuth = authOptionsRef.current;
-      authOptionsRef.current = null;
-      const signed = await signBiometricAssertion(cachedAuth);
-
-      // 2. Свежий замер GPS
-      const freshFix = await measureBestGps();
-      const geo = evaluateGeofence(freshFix.lat, freshFix.lng, s);
-      const dist = geo.distanceMeters;
-      setFix(freshFix);
-      setDistance(dist);
-
-      if (!geo.inZone) {
-        throw new Error(
-          geo.mode === "polygon"
-            ? `Вы вне контура школы (дистанция ${Math.round(dist)} м)`
-            : `Вы вне территории школы (дистанция ${Math.round(dist)} м)`,
-        );
-      }
-
-      // 3. Серверная криптографическая проверка подписи WebAuthn + фиксация отметки с GPS в БД
-      const res = await submitVerifiedCheckIn(eventType, freshFix.lat, freshFix.lng, signed);
-
-      await loadToday();
-      navigator.vibrate?.(15);
-      const okText = eventType === "check_in" ? "Приход на работу зафиксирован" : "Уход с работы зафиксирован";
-      setActionSuccess(`${okText} • подтверждено сервером (${res.device_label})`);
+    if (task.kind === "verify_only") {
+      const res = await verifyFaceOnly(result.descriptor, result.descriptor2);
+      setScannerTask(null);
+      setActionError(null);
+      setActionSuccess(`Лицо подтверждено сервером (сходство ${res.similarity}%)`);
       void logTelemetry({
         level: "info",
-        eventName: eventType === "check_in" ? "attendance.checkin_ok" : "attendance.checkout_ok",
-        message: okText,
+        eventName: "face.verify_ok",
+        message: `Проверка лица по камере: сходство ${res.similarity}%`,
+        route: "/checkin",
+        metadata: { platform, similarity: res.similarity },
+      });
+      return;
+    }
+
+    // task.kind === "checkin"
+    const freshFix = await measureBestGps();
+    const geo = evaluateGeofence(freshFix.lat, freshFix.lng, s);
+    const dist = geo.distanceMeters;
+    setFix(freshFix);
+    setDistance(dist);
+
+    if (!geo.inZone) {
+      throw new Error(
+        geo.mode === "polygon"
+          ? `Вы вне контура школы (дистанция ${Math.round(dist)} м)`
+          : `Вы вне территории школы (дистанция ${Math.round(dist)} м)`,
+      );
+    }
+
+    if (!result.descriptor2) {
+      throw new Error("Не удалось получить два живых кадра с камеры. Повторите попытку");
+    }
+
+    try {
+      const res = await verifyFaceAndCheckIn({
+        eventType: task.eventType,
+        lat: freshFix.lat,
+        lng: freshFix.lng,
+        descriptor: result.descriptor,
+        descriptor2: result.descriptor2,
+      });
+
+      setScannerTask(null);
+      await loadToday();
+      navigator.vibrate?.(15);
+      const okText = task.eventType === "check_in" ? "Приход на работу зафиксирован" : "Уход с работы зафиксирован";
+      setActionError(null);
+      setActionSuccess(`${okText} • лицо подтверждено (${res.similarity}%)`);
+      void logTelemetry({
+        level: "info",
+        eventName: task.eventType === "check_in" ? "attendance.checkin_ok" : "attendance.checkout_ok",
+        message: `${okText} (сходство ${res.similarity}%)`,
         route: "/checkin",
         metadata: {
           distance_m: Math.round(dist),
           accuracy_m: Math.round(freshFix.accuracy),
           platform,
-          device_label: res.device_label,
+          similarity: res.similarity,
         },
       });
     } catch (err) {
       const rawMsg = err instanceof Error ? err.message : String(err);
-      const errMsg = translateRpcError(rawMsg);
-      setActionError(errMsg);
+      const friendly = translateRpcError(rawMsg);
       void logTelemetry({
-        level: "error",
+        level: "warn",
         eventName: "attendance.mark_error",
-        message: errMsg,
+        message: friendly,
         route: "/checkin",
-        metadata: { eventType, platform },
+        metadata: { eventType: task.eventType, platform },
       });
-    } finally {
-      void prefetchChallenge(boundDevice);
-      setSubmitting(false);
+      throw new Error(friendly);
     }
   }
 
@@ -431,7 +373,15 @@ export default function CheckInPage() {
               : `радиус геозоны ${s.radius_meters} м`}
           </div>
         </div>
-        <button type="button" onClick={() => { loadToday(); refreshLocation(); loadBiometric(); }} disabled={locating || submitting}>
+        <button
+          type="button"
+          onClick={() => {
+            loadToday();
+            refreshLocation();
+            loadFaceProfile();
+          }}
+          disabled={locating || busy}
+        >
           <RefreshCw className={locating ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
           Обновить GPS
         </button>
@@ -449,36 +399,36 @@ export default function CheckInPage() {
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-100">
             <div className="font-semibold">Вы открыли страницу внутри {iosInApp}</div>
             <p className="mt-1 opacity-90">
-              На iPhone Face ID, GPS и кнопка «На экран Домой» стабильно работают только в <strong>Safari</strong>.
+              На iPhone камера и GPS стабильно работают в <strong>Safari</strong>.
               Нажмите значок браузера в углу экрана или скопируйте ссылку и откройте её в Safari.
             </p>
           </div>
         )}
 
-        {/* Устройство и биометрия */}
+        {/* Распознавание лица по камере */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200/90 bg-blue-50/80 p-3.5 dark:border-blue-900/70 dark:bg-blue-950/35">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm">
-              <Smartphone className="h-4 w-4" />
+              <ScanFace className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
-                <span>{platform} • {authMethod}</span>
-                {boundDevice && (
+                <span>{platform} • Сверка лица по камере</span>
+                {faceProfile && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-blue-600/15 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
                     <ShieldCheck className="h-3 w-3" />
-                    Ключ в БД
+                    Лицо в БД
                   </span>
                 )}
               </div>
               <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                {loadingBio
-                  ? "Проверка привязки устройства в базе данных…"
-                  : bioLoadError
-                    ? `Ошибка проверки устройства: ${bioLoadError}`
-                    : boundDevice
-                      ? `Привязано устройство: ${boundDevice.device_label}`
-                      : "Телефон ещё не привязан — нажмите кнопку, чтобы сохранить публичный ключ в базе"}
+                {loadingFace
+                  ? "Проверка профиля лица в базе данных…"
+                  : faceLoadError
+                    ? `Ошибка проверки профиля: ${faceLoadError}`
+                    : faceProfile
+                      ? `Эталон лица сохранён в базе (${faceProfile.device_label})`
+                      : "Лицо ещё не добавлено — включите камеру, чтобы сохранить эталон в базе"}
               </div>
             </div>
           </div>
@@ -486,31 +436,31 @@ export default function CheckInPage() {
             <button
               type="button"
               className="sm flex-1 border-blue-300 bg-white text-blue-700 hover:bg-blue-50 sm:flex-none dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/60"
-              disabled={loadingBio || testingBio || submitting}
-              onClick={handleBiometricAction}
+              disabled={loadingFace || busy}
+              onClick={() => {
+                setActionError(null);
+                setActionSuccess(null);
+                setScannerTask(faceProfile ? { kind: "verify_only" } : { kind: "register" });
+              }}
             >
-              {testingBio || loadingBio ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <KeyRound className="h-3.5 w-3.5" />
-              )}
-              {boundDevice ? "Проверить Face ID / Отпечаток" : "Привязать Face ID / Отпечаток к базе"}
+              {loadingFace ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
+              {faceProfile ? "Проверить лицо (камера)" : "Зарегистрировать лицо (камера)"}
             </button>
-            {boundDevice && isAdminOrDev && (
+            {faceProfile && isAdminOrDev && (
               <button
                 type="button"
                 className="sm text-slate-600 hover:text-rose-600 dark:text-slate-300"
-                disabled={testingBio || submitting}
-                onClick={handleResetBiometric}
-                title="Удалить привязанное устройство из базы данных"
+                disabled={busy}
+                onClick={handleResetFace}
+                title="Удалить эталон лица из базы данных"
               >
-                <XCircle className="h-3.5 w-3.5" />
-                Сбросить устройство
+                {resettingFace ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
+                Сбросить лицо
               </button>
             )}
-            {boundDevice && !isAdminOrDev && (
+            {faceProfile && !isAdminOrDev && (
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Для смены телефона обратитесь к завучу
+                Для обновления лица обратитесь к завучу
               </span>
             )}
           </div>
@@ -616,39 +566,63 @@ export default function CheckInPage() {
           </div>
         </div>
 
-        {/* Кнопки отметки с биометрией */}
+        {/* Кнопки отметки с проверкой лица */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
             disabled={!canAct || isInside}
-            onClick={() => handleMark("check_in")}
+            onClick={() => openMarkScanner("check_in")}
             className="primary h-14 rounded-xl text-base font-semibold"
           >
-            {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogIn className="h-5 w-5" />}
+            <LogIn className="h-5 w-5" />
             Пришел на работу
           </button>
 
           <button
             type="button"
             disabled={!canAct || !isInside}
-            onClick={() => handleMark("check_out")}
+            onClick={() => openMarkScanner("check_out")}
             className="h-14 rounded-xl border-2 border-slate-300 bg-white text-base font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#0b1428] dark:text-white dark:hover:bg-[#111d38]"
           >
-            {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogOut className="h-5 w-5" />}
+            <LogOut className="h-5 w-5" />
             Ушел с работы
           </button>
         </div>
 
         <div className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-white/70 p-3.5 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
           <div className="mt-0.5 flex shrink-0 items-center gap-1 text-blue-600 dark:text-blue-400">
-            <Fingerprint className="h-4 w-4" />
+            <ScanFace className="h-4 w-4" />
             <ShieldCheck className="h-4 w-4" />
           </div>
           <span>
-            Биометрические данные никогда не покидают защищённый чип телефона: при привязке в базу данных школы сохраняется только криптографический публичный ключ устройства, а сервер проверяет подпись Face ID / Touch ID / отпечатка вместе с GPS при каждой отметке.
+            При отметке включается фронтальная камера устройства: сервер сравнивает живые кадры с математическим
+            эталоном лица сотрудника в базе данных школы и проверяет GPS-геозону. Работает на iPhone (Safari),
+            Android (Chrome) и ПК без настройки iCloud Passkey.
           </span>
         </div>
       </div>
+
+      {scannerTask && (
+        <FaceScannerModal
+          mode={scannerTask.kind === "register" ? "register" : "verify"}
+          title={
+            scannerTask.kind === "register"
+              ? "Регистрация лица в базе"
+              : scannerTask.kind === "verify_only"
+                ? "Проверка лица по камере"
+                : scannerTask.eventType === "check_in"
+                  ? "Приход — сканирование лица"
+                  : "Уход — сканирование лица"
+          }
+          subtitle={
+            scannerTask.kind === "register"
+              ? "Посмотрите прямо в камеру: мы сделаем 3 кадра и сохраним математический эталон лица"
+              : "Посмотрите прямо в камеру — сервер сверит ваше лицо с эталоном из базы данных"
+          }
+          onCancel={() => setScannerTask(null)}
+          onCaptured={handleFaceCaptured}
+        />
+      )}
     </PageTransition>
   );
 }

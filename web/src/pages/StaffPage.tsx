@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import {
+  Camera,
   CheckCircle2,
   Edit3,
   Eye,
@@ -11,10 +12,9 @@ import {
   Loader2,
   Mail,
   RotateCcw,
+  ScanFace,
   Search,
   Shield,
-  ShieldCheck,
-  Smartphone,
   Terminal,
   UserCheck,
   UserPlus,
@@ -25,10 +25,10 @@ import {
 import { useAuth } from "../auth";
 import { StaffImportModal } from "../components/StaffImportModal";
 import { Avatar, PageTransition, useScreenSize } from "../components/ui";
+import { extractFaceDescriptorFromFile, registerFaceProfile, resetUserFaceProfile } from "../faceAuth";
 import { supabase } from "../supabase";
-import type { BiometricDevice, Profile, Role } from "../types";
+import type { FaceProfile, Profile, Role } from "../types";
 import { humanError, maskEmail } from "../utils";
-import { resetUserBiometricDevice } from "../webauthn";
 
 export default function StaffPage() {
   const { profile: me, school } = useAuth();
@@ -45,17 +45,18 @@ export default function StaffPage() {
   const [editUser, setEditUser] = useState<Profile | null>(null);
   const [resetUser, setResetUser] = useState<Profile | null>(null);
   const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
-  const [devicesByUser, setDevicesByUser] = useState<Record<string, BiometricDevice>>({});
-  const [bioBusyId, setBioBusyId] = useState<string | null>(null);
+  const [facesByUser, setFacesByUser] = useState<Record<string, FaceProfile>>({});
+  const [faceBusyId, setFaceBusyId] = useState<string | null>(null);
+  const photoTargetRef = useRef<Profile | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [usersRes, bioRes] = await Promise.all([
+    const [usersRes, faceRes] = await Promise.all([
       supabase.from("users").select("*").order("full_name"),
       supabase
-        .from("user_biometrics")
-        .select("id, user_id, credential_id, device_label, rp_id, created_at, last_used_at")
-        .order("created_at", { ascending: false }),
+        .from("user_face_profiles")
+        .select("id, user_id, school_id, device_label, registered_by, created_at, updated_at, last_used_at"),
     ]);
 
     if (usersRes.error) {
@@ -65,14 +66,14 @@ export default function StaffPage() {
       setStaff((usersRes.data ?? []) as Profile[]);
     }
 
-    if (bioRes.error) {
-      setDevicesByUser({});
+    if (faceRes.error) {
+      setFacesByUser({});
     } else {
-      const next: Record<string, BiometricDevice> = {};
-      for (const dev of (bioRes.data ?? []) as BiometricDevice[]) {
-        if (!next[dev.user_id]) next[dev.user_id] = dev;
+      const next: Record<string, FaceProfile> = {};
+      for (const fp of (faceRes.data ?? []) as FaceProfile[]) {
+        next[fp.user_id] = fp;
       }
-      setDevicesByUser(next);
+      setFacesByUser(next);
     }
     setLoading(false);
   }, []);
@@ -123,18 +124,48 @@ export default function StaffPage() {
     }
   }
 
-  async function resetDevice(u: Profile) {
+  async function resetFace(u: Profile) {
     setError(null);
     setMessage(null);
-    setBioBusyId(u.id);
+    setFaceBusyId(u.id);
     try {
-      await resetUserBiometricDevice(u.id);
-      setMessage(`Устройство сотрудника ${u.full_name} сброшено. При следующей отметке можно привязать новый телефон`);
+      await resetUserFaceProfile(u.id);
+      setMessage(`Эталон лица сотрудника ${u.full_name} удалён. Сотрудник сможет заново сфотографироваться`);
       await load();
     } catch (e) {
       setError(humanError(e));
     } finally {
-      setBioBusyId(null);
+      setFaceBusyId(null);
+    }
+  }
+
+  function triggerFacePhotoUpload(u: Profile) {
+    photoTargetRef.current = u;
+    photoInputRef.current?.click();
+  }
+
+  async function handleFacePhotoSelected(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    const target = photoTargetRef.current;
+    photoTargetRef.current = null;
+    if (!file || !target) return;
+
+    setError(null);
+    setMessage(null);
+    setFaceBusyId(target.id);
+    try {
+      const descriptor = await extractFaceDescriptorFromFile(file);
+      await registerFaceProfile(descriptor, {
+        userId: target.id,
+        deviceLabel: "Фото загружено завучем",
+      });
+      setMessage(`Лицо сотрудника ${target.full_name} распознано и сохранено в базе`);
+      await load();
+    } catch (err) {
+      setError(humanError(err));
+    } finally {
+      setFaceBusyId(null);
     }
   }
 
@@ -220,7 +251,8 @@ export default function StaffPage() {
       ) : isCompact ? (
         <div className="grid gap-2.5 sm:grid-cols-2">
           {filtered.map((u) => {
-            const dev = devicesByUser[u.id];
+            const fp = facesByUser[u.id];
+            const canManageFace = u.role !== "developer" || me?.role === "developer" || u.id === me!.id;
             return (
               <div key={u.id} className="card space-y-3 p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -249,15 +281,15 @@ export default function StaffPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <RoleBadge role={u.role} />
-                  {dev ? (
-                    <span className="badge ok">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      {dev.device_label}
+                  {fp ? (
+                    <span className="badge ok" title={fp.device_label}>
+                      <ScanFace className="h-3.5 w-3.5" />
+                      Лицо в БД
                     </span>
                   ) : (
                     <span className="badge neutral">
-                      <Smartphone className="h-3.5 w-3.5" />
-                      Телефон не привязан
+                      <Camera className="h-3.5 w-3.5" />
+                      Лицо не добавлено
                     </span>
                   )}
                   {u.id !== me!.id && (me?.role === "developer" || u.role !== "developer") && (
@@ -284,15 +316,26 @@ export default function StaffPage() {
                     <KeyRound className="h-3 w-3" />
                     Пароль
                   </button>
-                  {dev && (
+                  {canManageFace && (
                     <button
                       type="button"
-                      className="sm w-full"
-                      disabled={bioBusyId === u.id}
-                      onClick={() => resetDevice(u)}
+                      className="sm flex-1"
+                      disabled={faceBusyId === u.id}
+                      onClick={() => triggerFacePhotoUpload(u)}
                     >
-                      {bioBusyId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
-                      Сбросить телефон
+                      {faceBusyId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
+                      {fp ? "Обновить фото" : "Фото лица"}
+                    </button>
+                  )}
+                  {fp && canManageFace && (
+                    <button
+                      type="button"
+                      className="sm flex-1"
+                      disabled={faceBusyId === u.id}
+                      onClick={() => resetFace(u)}
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Сбросить лицо
                     </button>
                   )}
                   {u.id !== me!.id && (
@@ -319,13 +362,14 @@ export default function StaffPage() {
                 <th>Email</th>
                 <th>Роль</th>
                 <th>Статус</th>
-                <th>Устройство</th>
+                <th>Лицо в базе</th>
                 <th>Действия</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((u) => {
-                const dev = devicesByUser[u.id];
+                const fp = facesByUser[u.id];
+                const canManageFace = u.role !== "developer" || me?.role === "developer" || u.id === me!.id;
                 return (
                   <tr key={u.id}>
                     <td>
@@ -377,13 +421,13 @@ export default function StaffPage() {
                       </span>
                     </td>
                     <td>
-                      {dev ? (
-                        <span className="badge ok">
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          {dev.device_label}
+                      {fp ? (
+                        <span className="badge ok" title={fp.device_label}>
+                          <ScanFace className="h-3.5 w-3.5" />
+                          Лицо в БД
                         </span>
                       ) : (
-                        <span className="muted small">Не привязано</span>
+                        <span className="muted small">Не добавлено</span>
                       )}
                     </td>
                     <td>
@@ -396,15 +440,27 @@ export default function StaffPage() {
                           <KeyRound className="h-3 w-3" />
                           Пароль
                         </button>
-                        {dev && (
+                        {canManageFace && (
                           <button
                             type="button"
                             className="sm"
-                            disabled={bioBusyId === u.id}
-                            onClick={() => resetDevice(u)}
+                            disabled={faceBusyId === u.id}
+                            onClick={() => triggerFacePhotoUpload(u)}
+                            title="Загрузить фото лица сотрудника в базу"
                           >
-                            {bioBusyId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
-                            Сбросить телефон
+                            {faceBusyId === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
+                            {fp ? "Обновить фото" : "Фото лица"}
+                          </button>
+                        )}
+                        {fp && canManageFace && (
+                          <button
+                            type="button"
+                            className="sm"
+                            disabled={faceBusyId === u.id}
+                            onClick={() => resetFace(u)}
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Сбросить лицо
                           </button>
                         )}
                         {u.id !== me!.id && (
@@ -426,6 +482,14 @@ export default function StaffPage() {
           </table>
         </div>
       )}
+
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleFacePhotoSelected}
+      />
 
       {createOpen && (
         <CreateStaffModal
