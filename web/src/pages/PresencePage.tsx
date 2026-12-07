@@ -20,7 +20,11 @@ import { formatTime, humanError, todayInTz } from "../utils";
 type FilterKind = "all" | "late" | "absent";
 
 function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^A-Za-zА-Яа-яЁё0-9]+/, ""))
+    .filter(Boolean);
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();

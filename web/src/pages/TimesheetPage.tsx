@@ -99,7 +99,11 @@ function formatRangeLabel(period: PeriodKind, from: string, to: string): string 
 }
 
 function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^A-Za-zА-Яа-яЁё0-9]+/, ""))
+    .filter(Boolean);
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
@@ -577,7 +581,7 @@ export default function TimesheetPage() {
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                <div className="flex h-[200px] items-end gap-1.5 sm:gap-2">
+                <div className="flex h-[200px] items-end gap-2">
                   {dayStats.map((d) => {
                     const isSel = selectedDayStat?.day === d.day;
                     const H = 196;
@@ -585,38 +589,39 @@ export default function TimesheetPage() {
                     const lateH = Math.round((d.late / d.totalStaff) * H);
                     const onH = Math.max(0, H - absH - lateH - 4);
                     return (
-                      <button
-                        key={d.day}
-                        type="button"
-                        onClick={() => setPickedDay(d.day)}
-                        aria-label={`${formatDayFull(d.day)}: вовремя ${d.onTime}, опоздали ${d.late}, не пришли ${d.absent}`}
-                        className={`flex h-full min-w-0 flex-1 flex-col justify-end gap-[2px] rounded-[8px] border-0 bg-transparent p-0 transition hover:bg-transparent ${
-                          isSel ? "outline outline-2 outline-offset-2 outline-[#111318] dark:outline-white" : "opacity-65 hover:opacity-90"
-                        }`}
-                      >
-                        {absH > 0 && (
-                          <span
-                            className="block w-full rounded-t-[4px] bg-[#D9DDE5] dark:bg-slate-600"
-                            style={{ height: absH }}
-                          />
-                        )}
-                        {lateH > 0 && (
-                          <span
-                            className="block w-full bg-[#F2A516]"
-                            style={{ height: lateH }}
-                          />
-                        )}
-                        {onH > 0 && (
-                          <span
-                            className="block w-full rounded-b-[4px] bg-[#1F9D5B]"
-                            style={{ height: onH }}
-                          />
-                        )}
-                      </button>
+                      <div key={d.day} className="flex h-full min-w-0 flex-1 justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setPickedDay(d.day)}
+                          aria-label={`${formatDayFull(d.day)}: вовремя ${d.onTime}, опоздали ${d.late}, не пришли ${d.absent}`}
+                          className={`flex h-full w-full max-w-[68px] flex-col justify-end gap-[2px] rounded-[8px] border-0 bg-transparent p-0 transition hover:bg-transparent ${
+                            isSel ? "outline outline-2 outline-offset-2 outline-[#111318] dark:outline-white" : "opacity-65 hover:opacity-90"
+                          }`}
+                        >
+                          {absH > 0 && (
+                            <span
+                              className="block w-full rounded-t-[4px] bg-[#D9DDE5] dark:bg-slate-600"
+                              style={{ height: absH }}
+                            />
+                          )}
+                          {lateH > 0 && (
+                            <span
+                              className="block w-full bg-[#F2A516]"
+                              style={{ height: lateH }}
+                            />
+                          )}
+                          {onH > 0 && (
+                            <span
+                              className="block w-full rounded-b-[4px] bg-[#1F9D5B]"
+                              style={{ height: onH }}
+                            />
+                          )}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
-                <div className="flex gap-1.5 sm:gap-2">
+                <div className="flex gap-2">
                   {dayStats.map((d) => {
                     const isSel = selectedDayStat?.day === d.day;
                     return (
