@@ -2,33 +2,21 @@ import { Component, Suspense, lazy, useEffect, useState, type ErrorInfo, type Re
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Activity,
-  CalendarRange,
-  ClipboardList,
-  Fingerprint,
+  CalendarDays,
+  Home,
   Loader2,
   LogOut,
   Menu,
   Moon,
   RefreshCw,
-  Settings,
   ShieldAlert,
-  ShieldCheck,
-  Smartphone,
   Sun,
-  Terminal,
-  UserCheck,
-  Users,
+  User,
   X,
 } from "lucide-react";
 import { useAuth } from "./auth";
-import {
-  Avatar,
-  DesignVariantProvider,
-  cn,
-  useDesignVariant,
-  useScreenSize,
-} from "./components/ui";
+import { ClassGateLogo } from "./components/ClassGateLogo";
+import { DesignVariantProvider, cn } from "./components/ui";
 import { logTelemetry, useGlobalTelemetry } from "./telemetry";
 import LoginPage from "./pages/LoginPage";
 
@@ -39,15 +27,18 @@ const StaffPage = lazy(() => import("./pages/StaffPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const MyHistoryPage = lazy(() => import("./pages/MyHistoryPage"));
 const CheckInPage = lazy(() => import("./pages/CheckInPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const LateReasonPage = lazy(() => import("./pages/LateReasonPage"));
+const AbsenceNoticePage = lazy(() => import("./pages/AbsenceNoticePage"));
 const DesignShowcasePage = lazy(() => import("./pages/DesignShowcasePage"));
 const DeveloperPage = lazy(() => import("./pages/DeveloperPage"));
 const AppsPage = lazy(() => import("./pages/AppsPage"));
 
-interface NavItem {
-  to: string;
-  label: string;
-  shortLabel: string;
-  icon: ReactNode;
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
 class AppErrorBoundary extends Component<
@@ -77,7 +68,7 @@ class AppErrorBoundary extends Component<
       return (
         <div className="center bg-grid-pattern">
           <div className="card narrow items-center text-center">
-            <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FDECEC] text-[#9B2C2C]">
               <ShieldAlert className="h-6 w-6" />
             </span>
             <h2 className="m-0 text-lg font-bold">Произошёл сбой отображения</h2>
@@ -85,7 +76,7 @@ class AppErrorBoundary extends Component<
               Ошибка зафиксирована для разработчика. Перезагрузите экран, чтобы продолжить работу.
             </p>
             {this.state.errorMessage && (
-              <div className="w-full rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              <div className="w-full rounded-xl bg-[#F1F2F5] px-3 py-2 text-xs text-[#5A606C] dark:bg-slate-800 dark:text-slate-300">
                 {this.state.errorMessage}
               </div>
             )}
@@ -111,12 +102,13 @@ export default function App() {
   );
 }
 
+const TEACHER_ROUTES = new Set(["/checkin", "/me", "/profile", "/late-reason", "/absence"]);
+const TEACHER_BOTTOM_BAR_ROUTES = new Set(["/checkin", "/me", "/profile"]);
+
 function AppShell() {
   const { loading, session, profile, school, signOut } = useAuth();
   const location = useLocation();
-  const { variant } = useDesignVariant();
-  const { isPhone, isMobileNav, isTouchDevice } = useScreenSize();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("classcheck-theme");
     return saved === "dark" ? "dark" : "light";
@@ -126,42 +118,45 @@ function AppShell() {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("classcheck-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "dark" ? "#020617" : "#0b1c3d");
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#1B389D" : "#2A57EC");
   }, [theme]);
 
   useEffect(() => {
-    setDrawerOpen(false);
+    setMobileMenuOpen(false);
   }, [location.pathname]);
 
   useGlobalTelemetry(profile?.id);
 
+  const toggleTheme = () => setTheme((t) => (t === "light" ? "dark" : "light"));
+
   if (loading) {
     return (
-      <div className="center bg-grid-pattern">
-        <div className="flex flex-col items-center gap-3 text-slate-500 dark:text-slate-400">
-          <span className="h-9 w-9 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-          <span className="text-sm font-medium">Загрузка системы…</span>
+      <div className="cg-admin-shell flex min-h-[100dvh] items-center justify-center">
+        <div className="flex flex-col items-center gap-3 text-white">
+          <ClassGateLogo size={52} />
+          <span className="h-7 w-7 animate-spin rounded-full border-2 border-white border-t-transparent" />
+          <span className="text-sm font-medium text-[#DCE5FF]">Загрузка ClassGate…</span>
         </div>
       </div>
     );
   }
 
   if (!session) {
-    return <LoginPage theme={theme} onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))} />;
+    return <LoginPage theme={theme} onToggleTheme={toggleTheme} />;
   }
 
   if (!profile || !profile.is_active || !school) {
     return (
-      <div className="center bg-grid-pattern">
+      <div className="cg-admin-shell center">
         <div className="card narrow items-center text-center">
-          <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+          <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FDECEC] text-[#9B2C2C]">
             <ShieldAlert className="h-6 w-6" />
           </span>
           <h2 className="m-0 text-lg font-bold">Доступ ограничен</h2>
           <p className="muted m-0 text-sm">
             Учётная запись не привязана к школе или деактивирована. Обратитесь к администратору.
           </p>
-          <button onClick={signOut} className="w-full">
+          <button onClick={signOut} className="secondary w-full">
             <LogOut className="h-4 w-4" />
             Выйти
           </button>
@@ -172,425 +167,236 @@ function AppShell() {
 
   const isDev = profile.role === "developer";
   const isAdmin = profile.role === "admin" || isDev;
-  const isAcademic = variant === "academic";
-  const isMinimalTopNav = variant === "minimal" && !isMobileNav;
+  const defaultRoute = isAdmin ? "/presence" : "/checkin";
 
-  const navItems: NavItem[] = [
-    ...(isAdmin
-      ? [
-          { to: "/presence", label: "Монитор присутствия", shortLabel: "Монитор", icon: <Activity className="h-4 w-4" /> },
-          { to: "/timesheet", label: "Электронный табель", shortLabel: "Табель", icon: <CalendarRange className="h-4 w-4" /> },
-          { to: "/journal", label: "Журнал отметок", shortLabel: "Журнал", icon: <ClipboardList className="h-4 w-4" /> },
-          { to: "/staff", label: "Сотрудники", shortLabel: "Штат", icon: <Users className="h-4 w-4" /> },
-          { to: "/settings", label: "Настройки школы", shortLabel: "Школа", icon: <Settings className="h-4 w-4" /> },
-        ]
-      : []),
-    { to: "/checkin", label: "Отметиться (GPS)", shortLabel: "Отметка", icon: <Fingerprint className="h-4 w-4" /> },
-    { to: "/me", label: "Моя посещаемость", shortLabel: "История", icon: <UserCheck className="h-4 w-4" /> },
-    { to: "/apps", label: "Приложения (Android / iPhone / ПК)", shortLabel: "Прилож.", icon: <Smartphone className="h-4 w-4" /> },
-    ...(isDev
-      ? [{ to: "/dev", label: "Консоль разработчика", shortLabel: "Разраб", icon: <Terminal className="h-4 w-4" /> }]
-      : []),
+  const useTeacherShell = !isAdmin || TEACHER_ROUTES.has(location.pathname);
+  const showTeacherBottomBar = TEACHER_BOTTOM_BAR_ROUTES.has(location.pathname);
+
+  const adminNav = [
+    { to: "/presence", label: "Сегодня" },
+    { to: "/timesheet", label: "Отчёты" },
+    { to: "/journal", label: "Журнал" },
+    { to: "/staff", label: "Учителя" },
+    { to: "/settings", label: "Настройки" },
+    { to: "/checkin", label: "Отметиться" },
+    ...(isDev ? [{ to: "/dev", label: "Консоль" }] : []),
   ];
 
-  const defaultRoute = isAdmin
-    ? "/presence"
-    : isPhone || isTouchDevice
-      ? "/checkin"
-      : "/me";
-
-  const checkinNav = navItems.find((n) => n.to === "/checkin")!;
-  const bottomTabs = isAdmin
-    ? [navItems[0], navItems[1], navItems[2], checkinNav]
-    : navItems.slice(0, 4);
-
-  const emblemBadge = "rounded-xl bg-gradient-to-br from-blue-600 via-blue-500 to-sky-400 text-white ring-1 ring-blue-300/40";
-
-  const sidebarSchoolCard = (
-    <div
-      className={cn(
-        "mb-4 p-3",
-        isAcademic
-          ? "rounded-xl border border-blue-800/80 bg-blue-950/70"
-          : "rounded-xl border border-blue-200/80 bg-gradient-to-br from-blue-50/90 via-white to-sky-50/60 dark:border-slate-800 dark:from-blue-950/40 dark:via-[#0b1428] dark:to-[#0b1428]",
-      )}
+  const routesNode = (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center gap-2 py-16 text-sm text-[#5A606C] dark:text-slate-300">
+          <Loader2 className="h-5 w-5 animate-spin text-[#2D5BEF]" />
+          <span>Загрузка…</span>
+        </div>
+      }
     >
-      <div className="flex items-center gap-2.5">
-        <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center shadow-sm", emblemBadge)}>
-          <ShieldCheck className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <div className={cn("truncate text-sm font-bold tracking-tight", isAcademic ? "text-white" : "text-slate-900 dark:text-white")}>
-            Школьный Табель
-          </div>
-          <div
-            className={cn("truncate text-xs", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}
-            title={school.name}
-          >
-            {school.name}
-          </div>
-        </div>
-      </div>
-      <div className={cn("mt-2.5 flex items-center justify-between text-[11px]", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}>
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 font-medium",
-            isAcademic ? "bg-blue-900/90 text-blue-200 ring-1 ring-blue-700/60" : "bg-white/80 ring-1 ring-blue-200/80 dark:bg-slate-800/80 dark:ring-slate-700",
-          )}
-        >
-          {school.timezone}
-        </span>
-        <span>с {school.work_start_time.slice(0, 5)}</span>
-      </div>
-    </div>
-  );
-
-  const sidebarFooter = (
-    <div className={cn("mt-4 border-t pt-3", isAcademic ? "border-blue-900/80" : "border-slate-200/80 dark:border-slate-800")}>
-      <div className={cn("flex items-center gap-2.5 rounded-xl p-2.5", isAcademic ? "bg-blue-950/70" : "bg-slate-50/90 dark:bg-slate-800/50")}>
-        <Avatar name={profile.full_name} role={profile.role} size="md" />
-        <div className="min-w-0 flex-1">
-          <div className={cn("truncate text-xs font-semibold", isAcademic ? "text-white" : "text-slate-900 dark:text-white")}>
-            {profile.full_name}
-          </div>
-          <div className={cn("truncate text-[11px]", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}>
-            {isDev ? "Разработчик" : isAdmin ? "Завуч / администратор" : "Учитель"}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-          title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
-          className={cn(
-            "sm h-8 w-8 shrink-0 p-0",
-            isAcademic && "border-blue-800 bg-blue-900/70 text-blue-100 hover:bg-blue-800 hover:text-white",
-          )}
-        >
-          {theme === "light" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={signOut}
-        className={cn(
-          "mt-2 w-full justify-start border-transparent bg-transparent text-xs",
-          isAcademic
-            ? "text-blue-200 hover:bg-blue-900/60 hover:text-white"
-            : "text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300",
+      <Routes>
+        {isAdmin && (
+          <>
+            <Route path="/presence" element={<PresencePage />} />
+            <Route path="/timesheet" element={<TimesheetPage />} />
+            <Route path="/journal" element={<JournalPage />} />
+            <Route path="/staff" element={<StaffPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </>
         )}
-      >
-        <LogOut className="h-3.5 w-3.5" />
-        Выйти из аккаунта
-      </button>
-    </div>
+        {isDev && (
+          <>
+            <Route path="/dev" element={<DeveloperPage />} />
+            <Route path="/demo" element={<DesignShowcasePage />} />
+          </>
+        )}
+        <Route path="/checkin" element={<CheckInPage />} />
+        <Route path="/me" element={<MyHistoryPage />} />
+        <Route path="/profile" element={<ProfilePage theme={theme} onToggleTheme={toggleTheme} />} />
+        <Route path="/late-reason" element={<LateReasonPage />} />
+        <Route path="/absence" element={<AbsenceNoticePage />} />
+        <Route path="/apps" element={<AppsPage />} />
+        <Route path="*" element={<Navigate to={defaultRoute} replace />} />
+      </Routes>
+    </Suspense>
   );
 
-  return (
-    <div className={cn("layout", !isMobileNav && !isMinimalTopNav && "lg:flex-row")}>
-      {/* Sticky Mobile / Narrow Top Bar */}
-      {isMobileNav && (
-        <header
-          className={cn(
-            "sticky top-0 z-40 flex items-center justify-between gap-3 border-b px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-md",
-            isAcademic
-              ? "border-blue-900 bg-[#0b1c3d]/95 text-white dark:bg-[#061128]/95"
-              : "border-slate-200/80 bg-white/90 dark:border-slate-800 dark:bg-[#0b1428]/90",
-          )}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center shadow-sm", emblemBadge)}>
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-            <div className="min-w-0">
-              <div className={cn("truncate text-sm font-bold leading-tight", isAcademic ? "text-white" : "text-slate-900 dark:text-white")}>
-                Школьный Табель
-              </div>
-              <div className={cn("truncate text-[11px]", isAcademic ? "text-blue-200" : "text-slate-500 dark:text-slate-400")}>
-                {school.name}
-              </div>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-              title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
-              className={cn(
-                "sm h-9 w-9 p-0",
-                isAcademic && "border-blue-800 bg-blue-900/70 text-blue-100 hover:bg-blue-800 hover:text-white",
-              )}
-            >
-              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Открыть меню"
-              className={cn(
-                "sm h-9 w-9 p-0",
-                isAcademic && "border-blue-800 bg-blue-900/70 text-blue-100 hover:bg-blue-800 hover:text-white",
-              )}
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-          </div>
-        </header>
-      )}
+  // 1. Mobile-first ClassGate Teacher Shell (01-home, 08-history, profile, late-reason, absence)
+  if (useTeacherShell) {
+    return (
+      <div className="cg-teacher-bg">
+        <div className="cg-teacher-frame flex flex-col">
+          <main className="flex-1">{routesNode}</main>
 
-      {/* Вариант Minimal: Верхняя горизонтальная панель-капсула на десктопе */}
-      {isMinimalTopNav && (
-        <header className="sticky top-0 z-40 px-8 pt-4">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 rounded-full border border-blue-200/70 bg-white/90 px-4 py-2 shadow-lg shadow-blue-500/5 backdrop-blur-md dark:border-slate-800 dark:bg-[#0b1428]/90">
-            <div className="flex items-center gap-2.5 pl-1">
-              <span className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-sm", emblemBadge)}>
-                <ShieldCheck className="h-4 w-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-bold leading-tight text-slate-900 dark:text-white">
-                  Школьный Табель
-                </div>
-                <div className="max-w-[160px] truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  {school.name}
-                </div>
-              </div>
-            </div>
-
-            <nav className="flex flex-wrap items-center gap-1">
-              {navItems.map((item) => {
-                const active = location.pathname === item.to;
+          {showTeacherBottomBar && (
+            <nav
+              aria-label="Меню"
+              className="fixed bottom-4 left-1/2 z-40 grid h-[76px] w-[calc(100%-32px)] max-w-[388px] -translate-x-1/2 grid-cols-3 gap-1.5 rounded-[26px] bg-white p-2 shadow-[0_8px_30px_rgba(17,19,24,0.14)] dark:border dark:border-slate-800 dark:bg-[#0e172c]"
+            >
+              {[
+                { to: "/checkin", label: "Главная", icon: <Home className="h-[22px] w-[22px]" /> },
+                { to: "/me", label: "История", icon: <CalendarDays className="h-[22px] w-[22px]" /> },
+                { to: "/profile", label: "Профиль", icon: <User className="h-[22px] w-[22px]" /> },
+              ].map((tab) => {
+                const active = location.pathname === tab.to;
                 return (
                   <NavLink
-                    key={item.to}
-                    to={item.to}
+                    key={tab.to}
+                    to={tab.to}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold no-underline transition-all",
+                      "flex flex-col items-center justify-center gap-0.5 rounded-[20px] text-[13px] no-underline transition-colors",
                       active
-                        ? "bg-blue-600 text-white shadow-sm"
-                        : "text-slate-600 hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800",
+                        ? "bg-[#F1F2F5] font-semibold text-[#111318] dark:bg-slate-800 dark:text-white"
+                        : "font-medium text-[#5A606C] hover:text-[#111318] dark:text-slate-400 dark:hover:text-white",
                     )}
                   >
-                    {item.icon}
-                    <span>{item.shortLabel}</span>
+                    {tab.icon}
+                    <span>{tab.label}</span>
                   </NavLink>
                 );
               })}
             </nav>
+          )}
+        </div>
+      </div>
+    );
+  }
 
-            <div className="flex items-center gap-2">
-              <Avatar name={profile.full_name} role={profile.role} size="sm" />
-              <button
-                type="button"
-                onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-                title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
-                className="sm h-8 w-8 rounded-full p-0"
-              >
-                {theme === "light" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={signOut}
-                title="Выйти"
-                className="sm h-8 w-8 rounded-full p-0 text-slate-500 hover:text-rose-600"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
+  // 2. ClassGate Admin / Administration Shell (01-today, 01-reports, 02-settings, journal, staff, dev)
+  return (
+    <div className="cg-admin-shell">
+      <div className="mx-auto flex max-w-[1280px] flex-col px-4 pb-12 pt-5 sm:px-6 lg:px-8">
+        <header className="no-print flex flex-wrap items-center gap-3 sm:gap-4">
+          <NavLink to="/presence" className="flex items-center gap-2.5 no-underline">
+            <ClassGateLogo size={40} />
+            <div className="flex flex-col">
+              <span className="text-[20px] font-bold leading-tight text-white">ClassGate</span>
+              <span className="max-w-[180px] truncate text-[12px] text-[#DCE5FF]">{school.name}</span>
             </div>
-          </div>
-        </header>
-      )}
+          </NavLink>
 
-      {/* Левый сайдбар на десктопе (Academic Navy) */}
-      {!isMobileNav && !isMinimalTopNav && (
-        <aside className="sidebar flex">
-          {sidebarSchoolCard}
-          <nav className="flex flex-1 flex-col gap-1">
-            {navItems.map((item) => {
+          {/* Desktop pill nav */}
+          <nav
+            aria-label="Разделы"
+            className="hidden flex-wrap items-center gap-1 rounded-full bg-white/15 p-1 backdrop-blur-sm md:flex"
+          >
+            {adminNav.map((item) => {
               const active = location.pathname === item.to;
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   className={cn(
-                    "relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-medium no-underline transition-colors",
-                    isAcademic
-                      ? active
-                        ? "font-semibold text-white"
-                        : "text-blue-100/90 hover:bg-blue-900/60 hover:text-white"
-                      : active
-                        ? "font-semibold text-blue-700 dark:text-blue-300"
-                        : "text-slate-600 hover:bg-blue-50/70 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white",
+                    "flex h-10 items-center rounded-full px-4 text-[15px] no-underline transition-colors",
+                    active
+                      ? "bg-white font-semibold text-[#111318] shadow-sm"
+                      : "font-medium text-white hover:bg-white/15",
                   )}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="nav-pill"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                      className={cn(
-                        "absolute inset-0 rounded-xl",
-                        isAcademic
-                          ? "bg-gradient-to-r from-blue-600 to-blue-500 shadow-sm ring-1 ring-blue-300/40"
-                          : "bg-blue-500/12 ring-1 ring-blue-500/30 dark:bg-blue-500/15",
-                      )}
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center gap-2.5">
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </span>
+                  {item.label}
                 </NavLink>
               );
             })}
           </nav>
-          {sidebarFooter}
-        </aside>
-      )}
 
-      {/* Mobile Slide-Over Drawer */}
-      <AnimatePresence>
-        {isMobileNav && drawerOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 z-50 flex bg-slate-950/55 backdrop-blur-sm"
-          >
-            <motion.aside
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "spring", stiffness: 360, damping: 34 }}
-              onClick={(e) => e.stopPropagation()}
-              className={cn(
-                "flex h-full w-72 max-w-[85vw] flex-col border-r px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-2xl",
-                isAcademic
-                  ? "border-blue-900 bg-[#0b1c3d] text-white dark:bg-[#061128]"
-                  : "border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0b1428]",
-              )}
-            >
-              <div className="mb-3 flex items-center justify-between">
-                <span className={cn("text-xs font-semibold uppercase tracking-wider", isAcademic ? "text-blue-200" : "text-slate-400")}>
-                  Меню
-                </span>
-                <button
-                  type="button"
-                  className={cn(
-                    "sm h-8 w-8 p-0",
-                    isAcademic && "border-blue-800 bg-blue-900/70 text-blue-100 hover:bg-blue-800 hover:text-white",
-                  )}
-                  onClick={() => setDrawerOpen(false)}
-                  aria-label="Закрыть меню"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              {sidebarSchoolCard}
-              <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
-                {navItems.map((item) => {
-                  const active = location.pathname === item.to;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      onClick={() => setDrawerOpen(false)}
-                      className={cn(
-                        "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium no-underline transition-colors",
-                        isAcademic
-                          ? active
-                            ? "bg-gradient-to-r from-blue-600 to-blue-500 font-semibold text-white shadow-sm ring-1 ring-blue-300/40"
-                            : "text-blue-100 hover:bg-blue-900/60"
-                          : active
-                            ? "bg-blue-500/15 text-blue-700 ring-1 ring-blue-500/25 dark:text-blue-300"
-                            : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-                      )}
-                    >
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </NavLink>
-                  );
-                })}
-              </nav>
-              {sidebarFooter}
-            </motion.aside>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <main className={cn("content", isMinimalTopNav && "mx-auto w-full max-w-7xl")}>
-        <Suspense
-          fallback={
-            <div className="card flex items-center justify-center gap-2 py-12 text-sm text-slate-500 dark:text-slate-400">
-              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-              <span>Загрузка раздела…</span>
-            </div>
-          }
-        >
-          <Routes>
-            {isAdmin && (
-              <>
-                <Route path="/presence" element={<PresencePage />} />
-                <Route path="/timesheet" element={<TimesheetPage />} />
-                <Route path="/journal" element={<JournalPage />} />
-                <Route path="/staff" element={<StaffPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-              </>
-            )}
-            {isDev && (
-              <>
-                <Route path="/dev" element={<DeveloperPage />} />
-                <Route path="/demo" element={<DesignShowcasePage />} />
-              </>
-            )}
-            <Route path="/checkin" element={<CheckInPage />} />
-            <Route path="/me" element={<MyHistoryPage />} />
-            <Route path="/apps" element={<AppsPage />} />
-            <Route path="*" element={<Navigate to={defaultRoute} replace />} />
-          </Routes>
-        </Suspense>
-      </main>
-
-      {/* Fixed Mobile Bottom Navigation Bar */}
-      {isMobileNav && (
-        <nav className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t border-slate-200/90 bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-[#0b1428]/95">
-          {bottomTabs.map((item) => {
-            const active = location.pathname === item.to;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={cn(
-                  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10.5px] font-medium no-underline transition-colors",
-                  active
-                    ? "font-semibold text-blue-600 dark:text-blue-400"
-                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
-                    active && "bg-blue-600/15 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400",
-                  )}
-                >
-                  {item.icon}
-                </span>
-                <span className="truncate">{item.shortLabel}</span>
-              </NavLink>
-            );
-          })}
-          {isAdmin && (
+          {/* Right actions */}
+          <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border-0 bg-transparent py-1 text-[10.5px] font-medium text-slate-500 hover:bg-transparent hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              onClick={toggleTheme}
+              aria-label={theme === "light" ? "Тёмная тема" : "Светлая тема"}
+              title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
+              className="sm flex h-10 w-10 items-center justify-center rounded-full border-white/25 bg-white/15 p-0 text-white hover:bg-white/25"
             >
-              <span className="flex h-7 w-11 items-center justify-center rounded-full">
-                <Menu className="h-4 w-4" />
-              </span>
-              <span className="truncate">Ещё</span>
+              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
+
+            <NavLink
+              to="/profile"
+              title={`${profile.full_name} — профиль`}
+              className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/60 bg-white/20 text-[15px] font-semibold text-white no-underline transition hover:bg-white/30"
+            >
+              {initialsOf(profile.full_name)}
+            </NavLink>
+
+            <button
+              type="button"
+              onClick={signOut}
+              title="Выйти"
+              aria-label="Выйти из аккаунта"
+              className="sm hidden h-10 w-10 items-center justify-center rounded-full border-white/25 bg-white/15 p-0 text-white hover:bg-white/25 sm:inline-flex"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Открыть меню"
+              className="sm flex h-10 w-10 items-center justify-center rounded-full border-white/25 bg-white/15 p-0 text-white hover:bg-white/25 md:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+          </div>
+        </header>
+
+        {/* Mobile drawer for admin */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileMenuOpen(false)}
+              className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm md:hidden"
+            >
+              <motion.aside
+                initial={{ x: "100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "100%" }}
+                transition={{ type: "spring", stiffness: 360, damping: 34 }}
+                onClick={(e) => e.stopPropagation()}
+                className="flex h-full w-72 max-w-[85vw] flex-col bg-white p-5 shadow-2xl dark:bg-[#0e172c]"
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <span className="text-[16px] font-bold text-[#111318] dark:text-white">Разделы</span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="sm h-9 w-9 rounded-full p-0"
+                    aria-label="Закрыть меню"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <nav className="flex flex-1 flex-col gap-1">
+                  {adminNav.map((item) => {
+                    const active = location.pathname === item.to;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={cn(
+                          "flex h-12 items-center rounded-[14px] px-4 text-[16px] no-underline",
+                          active
+                            ? "bg-[#EEF2FE] font-semibold text-[#2D5BEF] dark:bg-blue-950/60 dark:text-blue-300"
+                            : "font-medium text-[#111318] hover:bg-[#F5F7FB] dark:text-slate-200 dark:hover:bg-slate-800",
+                        )}
+                      >
+                        {item.label}
+                      </NavLink>
+                    );
+                  })}
+                </nav>
+                <button type="button" onClick={signOut} className="secondary mt-4 w-full text-[#9B2C2C]">
+                  <LogOut className="h-4 w-4" />
+                  Выйти
+                </button>
+              </motion.aside>
+            </motion.div>
           )}
-        </nav>
-      )}
+        </AnimatePresence>
+
+        <main className="mt-7">{routesNode}</main>
+      </div>
     </div>
   );
 }

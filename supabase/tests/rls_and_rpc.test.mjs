@@ -42,6 +42,10 @@ const migration9 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261206000001_face_recognition.sql"),
   "utf8",
 );
+const migration10 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261207000001_attendance_requests.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
@@ -76,6 +80,7 @@ async function createDb() {
   await db.exec(migration7);
   await db.exec(migration8);
   await db.exec(migration9);
+  await db.exec(migration10);
 
   await db.exec(`
     insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
@@ -662,4 +667,71 @@ test("распознавание лица: column-level защита descriptor,
   );
   const tel = await as(DEV_1, "select metadata from app_telemetry_logs where event_name = 'face.debug'");
   assert.deepEqual(tel.rows[0].metadata, { ok: true });
+});
+
+test("заявки учителей (attendance_requests): RLS, изоляция школ и авто-создание ручной отметки", async () => {
+  const { as } = await createDb();
+
+  // 1. Учитель создаёт заявку на ручную отметку и на причину опоздания
+  const r1 = await as(
+    TEACHER_1,
+    "select * from submit_attendance_request('manual_checkin', 'GPS показал 1,2 км', '2026-12-08', '08:05', 'gps_issue', 'Стою у ворот')",
+  );
+  assert.equal(r1.rows[0].status, "pending");
+  const reqId1 = r1.rows[0].id;
+
+  const r2 = await as(
+    TEACHER_1,
+    "select * from submit_attendance_request('late_reason', 'Транспорт, пробки', '2026-12-08', null, null, 'Пробка на проспекте')",
+  );
+  const reqId2 = r2.rows[0].id;
+
+  // Учитель другой школы создаёт свою заявку
+  const rOther = await as(
+    TEACHER_OTHER,
+    "select * from submit_attendance_request('absence_notice', 'Отгул', '2026-12-09', null, 'absent', null)",
+  );
+  const reqOtherId = rOther.rows[0].id;
+
+  // 2. RLS: учитель видит только свои заявки, завуч — только своей школы
+  const t1Rows = await as(TEACHER_1, "select id from attendance_requests");
+  assert.equal(t1Rows.rows.length, 2);
+
+  const a1Rows = await as(ADMIN_1, "select id from attendance_requests");
+  assert.equal(a1Rows.rows.length, 2);
+
+  // 3. Учитель не может рассматривать заявки, а завуч — чужой школы
+  await assert.rejects(
+    as(TEACHER_1, `select * from admin_review_request('${reqId1}', 'approved', null)`),
+    /FORBIDDEN/,
+  );
+  await assert.rejects(
+    as(ADMIN_1, `select * from admin_review_request('${reqOtherId}', 'approved', null)`),
+    /REQUEST_NOT_FOUND/,
+  );
+
+  // 4. Одобрение manual_checkin автоматически создаёт ручную отметку check_in и запись аудита
+  const approved = await as(ADMIN_1, `select * from admin_review_request('${reqId1}', 'approved', 'Подтверждено')`);
+  assert.equal(approved.rows[0].status, "approved");
+
+  const logs = await as(ADMIN_1, `select event_type, is_manual, edit_reason from attendance_logs where user_id = '${TEACHER_1}'`);
+  assert.equal(logs.rows.length, 1);
+  assert.equal(logs.rows[0].event_type, "check_in");
+  assert.equal(logs.rows[0].is_manual, true);
+  assert.match(logs.rows[0].edit_reason, /GPS показал 1,2 км/);
+
+  const hist = await as(ADMIN_1, "select action from attendance_log_history");
+  assert.equal(hist.rows.length, 1);
+  assert.equal(hist.rows[0].action, "create");
+
+  // 5. Повторное рассмотрение запрещено
+  await assert.rejects(
+    as(ADMIN_1, `select * from admin_review_request('${reqId1}', 'rejected', null)`),
+    /ALREADY_REVIEWED/,
+  );
+
+  // 6. Отклонение с комментарием сохраняет admin_comment
+  const rejected = await as(ADMIN_1, `select * from admin_review_request('${reqId2}', 'rejected', 'Уточните причину')`);
+  assert.equal(rejected.rows[0].status, "rejected");
+  assert.equal(rejected.rows[0].admin_comment, "Уточните причину");
 });

@@ -1,14 +1,10 @@
-import { Suspense, lazy, useState, type FormEvent } from "react";
+import { Suspense, lazy, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import {
-  Building2,
   CheckCircle2,
-  Clock,
   Compass,
-  ExternalLink,
-  Globe,
   Hexagon,
   Loader2,
-  MapPin,
   Pentagon,
   Radar,
   RotateCcw,
@@ -17,7 +13,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAuth } from "../auth";
-import { PageTransition } from "../components/ui";
 import {
   createRegularPolygon,
   isValidPolygon,
@@ -60,12 +55,25 @@ export default function SettingsPage() {
     isValidPolygon(s.geofence_polygon) ? "polygon" : "circle",
   );
   const [polygon, setPolygon] = useState<LatLng[]>(initialPolygon);
+  const [checkInFrom, setCheckInFrom] = useState((s.check_in_from || "07:00").slice(0, 5));
   const [workStart, setWorkStart] = useState(s.work_start_time.slice(0, 5));
+  const [workEnd, setWorkEnd] = useState((s.work_end_time || "14:00").slice(0, 5));
   const [timezone, setTimezone] = useState(s.timezone);
+  const [staffCount, setStaffCount] = useState<number | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    supabase
+      .from("users")
+      .select("id", { count: "exact", head: true })
+      .eq("is_active", true)
+      .then(({ count }) => {
+        if (typeof count === "number") setStaffCount(count);
+      });
+  }, []);
 
   const parsedLat = Number(lat);
   const parsedLng = Number(lng);
@@ -74,8 +82,8 @@ export default function SettingsPage() {
     Number.isFinite(parsedLng) ? parsedLng : s.longitude,
   ];
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function saveSettings(e?: FormEvent) {
+    e?.preventDefault();
     let latitude = Number(lat);
     let longitude = Number(lng);
 
@@ -112,7 +120,9 @@ export default function SettingsPage() {
         longitude,
         radius_meters: radius,
         geofence_polygon: zoneMode === "polygon" ? polygon : null,
+        check_in_from: checkInFrom,
         work_start_time: workStart,
+        work_end_time: workEnd,
         timezone: timezone.trim(),
       })
       .eq("id", s.id);
@@ -145,124 +155,248 @@ export default function SettingsPage() {
     );
   }
 
-  const googleMapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(String(mapCenter[0]))},${encodeURIComponent(String(mapCenter[1]))}`;
-  const yandexMapsUrl = `https://yandex.ru/maps/?pt=${encodeURIComponent(String(mapCenter[1]))},${encodeURIComponent(String(mapCenter[0]))}&z=18&l=sat,skl`;
   const polyArea = polygon.length >= 3 ? Math.round(polygonAreaSqMeters(polygon)) : 0;
 
   return (
-    <PageTransition>
-      <div className="page-header">
-        <div>
-          <h1>Настройки школы и геозоны</h1>
-          <div className="muted small mt-0.5">
-            Интерактивная спутниковая карта, границы территории (4-угольник / 5-угольник / полигон) и график смены
-          </div>
+    <form className="flex flex-col gap-6" onSubmit={(e) => void saveSettings(e)}>
+      {/* Hero Header (02-settings) */}
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="m-0 text-[34px] font-bold leading-tight tracking-[-0.03em] text-white sm:text-[40px]">
+            Настройки
+          </h1>
+          <span className="text-[16px] text-[#DCE5FF]">Где и когда учителя могут отмечаться</span>
         </div>
-      </div>
+        <button
+          type="submit"
+          disabled={busy}
+          className="h-12 rounded-[14px] border-0 bg-white px-6 text-[16px] font-semibold text-[#111318] shadow-sm hover:bg-[#F5F7FB]"
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          {busy ? "Сохранение…" : "Сохранить"}
+        </button>
+      </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <form className="card flex flex-col gap-4 lg:col-span-6" onSubmit={submit}>
-          <label>
-            <span className="inline-flex items-center gap-1.5">
-              <Building2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              Название школы
-            </span>
-            <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
-          </label>
+      {error && <div className="error">{error}</div>}
+      {saved && (
+        <div className="success flex items-center gap-2">
+          <CheckCircle2 className="h-5 w-5 shrink-0" />
+          <span>Настройки школы и геозоны сохранены</span>
+        </div>
+      )}
 
-          {/* Выбор типа геозоны */}
-          <div>
-            <div className="mb-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">Тип геозоны</div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setZoneMode("polygon")}
-                className={`justify-start text-left text-xs ${
-                  zoneMode === "polygon"
-                    ? "border-blue-600 bg-blue-50 text-blue-800 ring-1 ring-blue-600 dark:bg-blue-950/60 dark:text-blue-200"
-                    : ""
-                }`}
-              >
-                <Hexagon className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-                <span>Контур территории (4/5-уг)</span>
-              </button>
+      {/* 2-Column Layout matching 02-settings.html */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left: Зона школы (Interactive Map + Radius Slider) */}
+        <section className="cg-card flex flex-col gap-4 p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="m-0 text-[19px] font-bold text-[#111318] dark:text-white">Зона школы</h2>
+              <span className="text-[14px] text-[#5A606C] dark:text-slate-400">
+                Перетащите метку к главным воротам или задайте контур
+              </span>
+            </div>
+            <div className="flex items-center gap-1 rounded-full bg-[#F1F2F5] p-1 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setZoneMode("circle")}
-                className={`justify-start text-left text-xs ${
+                className={
                   zoneMode === "circle"
-                    ? "border-blue-600 bg-blue-50 text-blue-800 ring-1 ring-blue-600 dark:bg-blue-950/60 dark:text-blue-200"
-                    : ""
-                }`}
+                    ? "sm h-8 rounded-full border-0 bg-white px-3 text-[13px] font-semibold text-[#111318] shadow-sm hover:bg-white dark:bg-slate-900 dark:text-white"
+                    : "sm h-8 rounded-full border-0 bg-transparent px-3 text-[13px] font-medium text-[#5A606C] dark:text-slate-300"
+                }
               >
-                <Radar className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-                <span>Круг по радиусу ({radius} м)</span>
+                <Radar className="h-3.5 w-3.5" />
+                Круг
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoneMode("polygon")}
+                className={
+                  zoneMode === "polygon"
+                    ? "sm h-8 rounded-full border-0 bg-white px-3 text-[13px] font-semibold text-[#111318] shadow-sm hover:bg-white dark:bg-slate-900 dark:text-white"
+                    : "sm h-8 rounded-full border-0 bg-transparent px-3 text-[13px] font-medium text-[#5A606C] dark:text-slate-300"
+                }
+              >
+                <Hexagon className="h-3.5 w-3.5" />
+                Контур
               </button>
             </div>
           </div>
 
-          <div className="form-grid">
-            <label>
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                Широта (latitude)
-              </span>
-              <input type="text" value={lat} onChange={(e) => setLat(e.target.value)} required />
-            </label>
-            <label>
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                Долгота (longitude)
-              </span>
-              <input type="text" value={lng} onChange={(e) => setLng(e.target.value)} required />
-            </label>
-          </div>
-
-          <div className="actions">
-            <button type="button" onClick={detectHere}>
-              <Compass className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              Подставить текущие координаты браузера
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={detectHere} className="secondary sm h-9 rounded-[12px]">
+              <Compass className="h-3.5 w-3.5 text-[#2D5BEF]" />
+              Мои координаты
             </button>
+            {zoneMode === "polygon" && (
+              <>
+                <button
+                  type="button"
+                  className="secondary sm h-9 rounded-[12px]"
+                  onClick={() => setPolygon(createRegularPolygon(mapCenter[0], mapCenter[1], radius, 4))}
+                >
+                  <Square className="h-3.5 w-3.5 text-[#2D5BEF]" />
+                  4-угольник
+                </button>
+                <button
+                  type="button"
+                  className="secondary sm h-9 rounded-[12px]"
+                  onClick={() => setPolygon(createRegularPolygon(mapCenter[0], mapCenter[1], radius, 5))}
+                >
+                  <Pentagon className="h-3.5 w-3.5 text-[#2D5BEF]" />
+                  5-угольник
+                </button>
+                <button
+                  type="button"
+                  className="secondary sm h-9 rounded-[12px]"
+                  disabled={polygon.length === 0}
+                  onClick={() => setPolygon((prev) => prev.slice(0, -1))}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  className="danger-outline sm h-9 rounded-[12px]"
+                  disabled={polygon.length === 0}
+                  onClick={() => setPolygon([])}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+            <span className="badge ok ml-auto tabular-nums">
+              {zoneMode === "polygon" ? `${polygon.length} точек · ~${polyArea} м²` : `Круг ${radius} м`}
+            </span>
           </div>
 
-          <label>
-            <span className="inline-flex items-center gap-1.5">
-              <Radar className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              {zoneMode === "circle" ? (
-                <>
-                  Радиус геозоны: <strong className="text-blue-700 dark:text-blue-300">{radius} м</strong> (от 50 до 150 м)
-                </>
-              ) : (
-                <>
-                  Масштаб заготовки 4/5-угольника:{" "}
-                  <strong className="text-blue-700 dark:text-blue-300">{radius} м</strong> от центра
-                </>
-              )}
-            </span>
+          <div className="overflow-hidden rounded-[18px]">
+            <Suspense
+              fallback={
+                <div className="flex h-[360px] items-center justify-center bg-[#E9EFF8] text-sm text-[#5A606C] dark:bg-slate-900">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#2D5BEF]" />
+                  Загрузка спутниковой карты…
+                </div>
+              }
+            >
+              <SchoolGeofenceMap
+                center={mapCenter}
+                radius={radius}
+                mode={zoneMode}
+                polygon={polygon}
+                onCenterChange={(nextLat, nextLng) => {
+                  setLat(String(nextLat));
+                  setLng(String(nextLng));
+                }}
+                onPolygonChange={(nextPoly) => {
+                  setPolygon(nextPoly);
+                  if (nextPoly.length >= 3) {
+                    const [cLat, cLng] = polygonCentroid(nextPoly);
+                    setLat(String(cLat));
+                    setLng(String(cLng));
+                  }
+                }}
+              />
+            </Suspense>
+          </div>
+
+          {/* Radius Slider matching 02-settings */}
+          <div className="flex flex-col gap-2 pt-1">
+            <div className="flex items-baseline justify-between">
+              <label htmlFor="cg-radius" className="text-[16px] font-medium">
+                {zoneMode === "circle" ? "Радиус зоны" : "Размер заготовки контура"}
+              </label>
+              <span className="text-[20px] font-bold tabular-nums text-[#111318] dark:text-white">
+                {radius} м
+              </span>
+            </div>
             <input
+              id="cg-radius"
               type="range"
               min={50}
               max={150}
               step={5}
               value={radius}
               onChange={(e) => setRadius(Number(e.target.value))}
-              className="accent-blue-600"
+              className="w-full"
             />
-          </label>
+            <span className="text-[14px] text-[#5A606C] dark:text-slate-400">
+              Обычно хватает 80–150 м: здание и двор школы, но без соседних домов.
+            </span>
+          </div>
+        </section>
 
-          <div className="form-grid">
-            <label>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                Начало смены (порог «Опоздал»)
+        {/* Right: Время + Учителя + Школа */}
+        <div className="flex flex-col gap-5 lg:col-span-5">
+          {/* Время (exact 02-settings card) */}
+          <section className="cg-card flex flex-col gap-3.5 p-5">
+            <h2 className="m-0 text-[19px] font-bold text-[#111318] dark:text-white">Время</h2>
+            <label className="flex-row items-center justify-between gap-3 text-[16px] font-normal">
+              <span>Приход с</span>
+              <input
+                type="time"
+                value={checkInFrom}
+                onChange={(e) => setCheckInFrom(e.target.value)}
+                className="h-[46px] w-[134px] rounded-[12px] text-[16px] tabular-nums"
+              />
+            </label>
+            <label className="flex-row items-center justify-between gap-3 text-[16px] font-normal">
+              <span>Опоздание после</span>
+              <input
+                type="time"
+                value={workStart}
+                onChange={(e) => setWorkStart(e.target.value)}
+                required
+                className="h-[46px] w-[134px] rounded-[12px] text-[16px] tabular-nums"
+              />
+            </label>
+            <label className="flex-row items-center justify-between gap-3 text-[16px] font-normal">
+              <span>Уход с</span>
+              <input
+                type="time"
+                value={workEnd}
+                onChange={(e) => setWorkEnd(e.target.value)}
+                className="h-[46px] w-[134px] rounded-[12px] text-[16px] tabular-nums"
+              />
+            </label>
+          </section>
+
+          {/* Учителя (exact 02-settings card) */}
+          <section className="cg-card flex flex-col gap-3.5 p-5">
+            <div className="flex items-baseline justify-between">
+              <h2 className="m-0 text-[19px] font-bold text-[#111318] dark:text-white">Учителя</h2>
+              <span className="text-[15px] text-[#5A606C] dark:text-slate-400">
+                {staffCount !== null ? `${staffCount} в системе` : "…"}
               </span>
-              <input type="time" value={workStart} onChange={(e) => setWorkStart(e.target.value)} required />
+            </div>
+            <p className="m-0 text-[15px] leading-relaxed text-[#3A3F4B] dark:text-slate-300">
+              Добавляйте учителей вручную или импортируйте список из Excel / Google Таблиц. При первом входе учитель сам сфотографирует лицо.
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <Link
+                to="/staff"
+                className="flex h-[46px] items-center justify-center rounded-[12px] bg-[#2D5BEF] px-4 text-[15px] font-semibold text-white no-underline hover:bg-[#1E44C8]"
+              >
+                + Добавить учителя
+              </Link>
+              <Link
+                to="/staff"
+                className="flex h-[46px] items-center justify-center rounded-[12px] border border-[#DDE1E8] bg-white px-4 text-[15px] font-semibold text-[#111318] no-underline hover:bg-[#F5F7FB] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              >
+                Список учителей
+              </Link>
+            </div>
+          </section>
+
+          {/* Школа и часовой пояс */}
+          <section className="cg-card flex flex-col gap-3.5 p-5">
+            <h2 className="m-0 text-[19px] font-bold text-[#111318] dark:text-white">Параметры школы</h2>
+            <label>
+              Название школы
+              <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
             </label>
             <label>
-              <span className="inline-flex items-center gap-1.5">
-                <Globe className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                Часовой пояс школы
-              </span>
+              Часовой пояс
               <select
                 value={TIMEZONES.includes(timezone) ? timezone : "__custom"}
                 onChange={(e) => {
@@ -277,128 +411,19 @@ export default function SettingsPage() {
                 {!TIMEZONES.includes(timezone) && <option value="__custom">{timezone}</option>}
               </select>
             </label>
-          </div>
-
-          {error && <div className="error">{error}</div>}
-          {saved && (
-            <div className="success flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>Настройки и геозона сохранены</span>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label>
+                Широта
+                <input type="text" value={lat} onChange={(e) => setLat(e.target.value)} required className="font-mono-gps text-[13px]" />
+              </label>
+              <label>
+                Долгота
+                <input type="text" value={lng} onChange={(e) => setLng(e.target.value)} required className="font-mono-gps text-[13px]" />
+              </label>
             </div>
-          )}
-
-          <div className="actions pt-1">
-            <button className="primary" disabled={busy}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              {busy ? "Сохранение…" : "Сохранить настройки"}
-            </button>
-          </div>
-        </form>
-
-        {/* Интерактивная спутниковая карта и редактор контура */}
-        <div className="card relative flex flex-col justify-between gap-4 overflow-hidden lg:col-span-6">
-          <span className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-blue-700 via-blue-500 to-sky-400" />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                Интерактивная карта территории
-              </div>
-              <h2 className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">{name || "Школа"}</h2>
-            </div>
-            <span className="badge ok tabular-nums">
-              {zoneMode === "polygon" ? `${polygon.length} точек • ~${polyArea} м²` : `Круг R = ${radius} м`}
-            </span>
-          </div>
-
-          {zoneMode === "polygon" && (
-            <div className="flex flex-wrap gap-1.5 rounded-lg border border-blue-200/80 bg-blue-50/60 p-2.5 dark:border-blue-900/70 dark:bg-blue-950/30">
-              <button
-                type="button"
-                className="sm"
-                onClick={() => setPolygon(createRegularPolygon(mapCenter[0], mapCenter[1], radius, 4))}
-              >
-                <Square className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                4-угольник
-              </button>
-              <button
-                type="button"
-                className="sm"
-                onClick={() => setPolygon(createRegularPolygon(mapCenter[0], mapCenter[1], radius, 5))}
-              >
-                <Pentagon className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                5-угольник
-              </button>
-              <button
-                type="button"
-                className="sm"
-                disabled={polygon.length === 0}
-                onClick={() => setPolygon((prev) => prev.slice(0, -1))}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Убрать точку
-              </button>
-              <button
-                type="button"
-                className="sm danger-outline"
-                disabled={polygon.length === 0}
-                onClick={() => setPolygon([])}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Очистить
-              </button>
-            </div>
-          )}
-
-          <Suspense
-            fallback={
-              <div className="flex h-80 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin text-blue-600" />
-                Загрузка спутниковой карты…
-              </div>
-            }
-          >
-            <SchoolGeofenceMap
-              center={mapCenter}
-              radius={radius}
-              mode={zoneMode}
-              polygon={polygon}
-              onCenterChange={(nextLat, nextLng) => {
-                setLat(String(nextLat));
-                setLng(String(nextLng));
-              }}
-              onPolygonChange={(nextPoly) => {
-                setPolygon(nextPoly);
-                if (nextPoly.length >= 3) {
-                  const [cLat, cLng] = polygonCentroid(nextPoly);
-                  setLat(String(cLat));
-                  setLng(String(cLng));
-                }
-              }}
-            />
-          </Suspense>
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <a
-              href={googleMapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 no-underline transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              Открыть в Google Maps
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-            <a
-              href={yandexMapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 no-underline transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              Яндекс Карты (Спутник)
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          </div>
+          </section>
         </div>
       </div>
-    </PageTransition>
+    </form>
   );
 }

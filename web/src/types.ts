@@ -2,6 +2,9 @@ export type Role = "teacher" | "admin" | "developer";
 export type EventType = "check_in" | "check_out";
 export type PresenceStatus = "in_school" | "late" | "absent" | "finished";
 export type TelemetryLevel = "info" | "action" | "warn" | "error";
+export type RequestType = "manual_checkin" | "late_reason" | "absence_notice";
+export type RequestSubKind = "absent" | "later" | "gps_issue" | "face_issue";
+export type RequestStatus = "pending" | "approved" | "rejected";
 
 export interface School {
   id: string;
@@ -11,7 +14,26 @@ export interface School {
   radius_meters: number;
   geofence_polygon?: [number, number][] | null;
   work_start_time: string;
+  check_in_from?: string | null;
+  work_end_time?: string | null;
   timezone: string;
+}
+
+export interface AttendanceRequest {
+  id: string;
+  user_id: string;
+  school_id: string;
+  request_type: RequestType;
+  sub_kind: RequestSubKind | null;
+  target_date: string;
+  target_time: string | null;
+  reason: string;
+  comment: string | null;
+  status: RequestStatus;
+  admin_comment: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
 }
 
 export interface Profile {
