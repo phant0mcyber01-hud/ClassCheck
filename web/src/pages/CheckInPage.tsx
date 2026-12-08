@@ -6,9 +6,10 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Clock,
-  LayoutDashboard,
+  HelpCircle,
+  Home,
   Loader2,
+  Lock,
   MapPin,
   RefreshCw,
   ScanFace,
@@ -70,6 +71,26 @@ function getGreeting(hour: number): string {
   if (hour >= 5 && hour < 12) return "Доброе утро";
   if (hour >= 12 && hour < 18) return "Добрый день";
   return "Добрый вечер";
+}
+
+function formatDistanceLabel(meters: number, suffix: "до ворот" | "до школы"): string {
+  const rounded = Math.round(meters);
+  if (rounded >= 1000) {
+    const km = (rounded / 1000).toFixed(1).replace(".", ",");
+    return `${km} км ${suffix}`;
+  }
+  return `${rounded} м ${suffix}`;
+}
+
+function formatTodayHeading(tz: string): string {
+  const now = new Date();
+  try {
+    const wd = new Intl.DateTimeFormat("ru-RU", { timeZone: tz, weekday: "long" }).format(now);
+    const dm = new Intl.DateTimeFormat("ru-RU", { timeZone: tz, day: "numeric", month: "long" }).format(now);
+    return `${wd.charAt(0).toUpperCase() + wd.slice(1)}, ${dm}`;
+  } catch {
+    return now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+  }
 }
 
 function currentClockInTz(tz: string): { hhmm: string; hour: number; totalMinutes: number } {
@@ -175,7 +196,6 @@ export default function CheckInPage() {
   const tz = s.timezone;
   const platform = detectPlatform();
   const iosInApp = detectIosInAppBrowser();
-  const isAdmin = p.role === "admin" || p.role === "developer";
 
   const [clock, setClock] = useState(() => currentClockInTz(tz));
   const [today, setToday] = useState<TodayState | null>(null);
@@ -404,7 +424,7 @@ export default function CheckInPage() {
     const isCheckIn = successView.eventType === "check_in";
     const isLate = isCheckIn && successView.lateMinutes > 0;
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center px-5 pb-10 pt-10 text-center">
+      <div className="cg-teacher-home-bg flex min-h-full flex-col items-center px-5 pb-12 pt-10 text-center">
         <div className="cg-pop flex h-[96px] w-[96px] items-center justify-center rounded-full bg-white text-[#1F9D5B] shadow-[0_14px_34px_rgba(16,35,120,0.18)]">
           <Check className="h-12 w-12" strokeWidth={3} />
         </div>
@@ -412,7 +432,7 @@ export default function CheckInPage() {
         <h1 className="mb-0 mt-5 text-[28px] font-bold tracking-tight text-white">
           {isCheckIn ? "Приход отмечен" : "Уход отмечен"}
         </h1>
-        <div className="mt-2 text-[68px] font-bold leading-none tracking-[-0.04em] text-[#111318] tabular-nums dark:text-white">
+        <div className="mt-2 text-[68px] font-bold leading-none tracking-[-0.04em] text-white tabular-nums">
           {successView.timeText}
         </div>
 
@@ -423,18 +443,19 @@ export default function CheckInPage() {
                 Опоздание на {successView.lateMinutes} мин
               </span>
             ) : (
-              <span className="inline-flex h-9 items-center gap-2 rounded-full bg-[#EAF6EF] px-4 text-[15px] font-semibold text-[#14532D]">
+              <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-semibold text-white">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#7CF0A8] shadow-[0_0_0_4px_rgba(124,240,168,0.25)]" />
                 Вовремя · за {successView.earlyMinutes} мин до начала
               </span>
             )
           ) : (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-[#EAF6EF] px-4 text-[15px] font-semibold text-[#14532D]">
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-semibold text-white">
               Хорошего вечера!
             </span>
           )}
         </div>
 
-        <div className="cg-card mt-6 w-full divide-y divide-[#EEF0F4] p-4 text-left dark:divide-slate-800">
+        <div className="cg-card mt-8 w-full divide-y divide-[#EEF0F4] p-4 text-left dark:divide-slate-800">
           <div className="flex items-center justify-between py-2.5 text-[15px]">
             <span className="text-[#5A606C] dark:text-slate-400">Место</span>
             <span className="font-semibold text-[#111318] dark:text-white">
@@ -474,216 +495,234 @@ export default function CheckInPage() {
     );
   }
 
-  // Format first arrival status text
   const firstInText = today?.first_in ? formatTime(today.first_in, tz) : null;
   const lastOutText = today?.last_timestamp ? formatTime(today.last_timestamp, tz) : null;
   const firstInLate =
     firstInText && firstInText !== "—" && parseHhMmToMinutes(firstInText) > startMins;
 
   return (
-    <div className="flex min-h-full flex-col px-5 pb-32 pt-6">
-      {/* Top Greeting Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 text-white">
-          <div className="text-[15px] text-[#DCE5FF]">{getGreeting(clock.hour)}</div>
-          <h1 className="m-0 mt-0.5 truncate text-[26px] font-bold leading-tight tracking-[-0.02em] text-white">
+    <div className="cg-teacher-home-bg flex min-h-full flex-col px-5 pb-32 pt-5">
+      {/* Header Row matching 01-home.html (Avatar left, Greeting + Name center, Help right) */}
+      <div className="flex items-center gap-3">
+        <Link
+          to="/profile"
+          aria-label="Профиль"
+          className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border-2 border-white/60 bg-white/22 text-[17px] font-semibold text-white no-underline"
+        >
+          {initialsOf(p.full_name)}
+        </Link>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-white">
+          <span className="text-[15px] leading-tight text-[#DCE5FF]">{getGreeting(clock.hour)}</span>
+          <span className="truncate text-[17px] font-semibold leading-tight text-white">
             {p.full_name}
-          </h1>
-          <div className="mt-1 truncate text-[13px] text-[#DCE5FF]/90">
-            {s.name} · начало в {s.work_start_time.slice(0, 5)}
-          </div>
+          </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {isAdmin && (
-            <Link
-              to="/presence"
-              title="Панель администратора"
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/20 px-3 text-[13px] font-semibold text-white no-underline hover:bg-white/30"
-            >
-              <LayoutDashboard className="h-4 w-4" />
-              <span>Админ</span>
-            </Link>
-          )}
-          <Link
-            to="/profile"
-            aria-label="Профиль"
-            className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/60 bg-white/20 text-[15px] font-semibold text-white no-underline"
-          >
-            {initialsOf(p.full_name)}
-          </Link>
-        </div>
+        <button
+          type="button"
+          onClick={() => setHelpOpen((v) => !v)}
+          aria-label="Помощь"
+          title="Помощь и ручная отметка"
+          className="sm flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border-0 bg-white/16 p-0 text-white hover:bg-white/25"
+        >
+          <HelpCircle className="h-5 w-5" />
+        </button>
       </div>
 
       {/* Offline / iOS in-app alerts */}
       {!online && (
-        <div className="error mt-4 flex items-center gap-2 text-[14px]">
+        <div className="error mt-3 flex items-center gap-2 text-[14px]">
           <WifiOff className="h-5 w-5 shrink-0" />
           <span>Нет подключения к интернету</span>
         </div>
       )}
 
       {iosInApp && (
-        <div className="mt-4 rounded-[18px] bg-[#FFF4E0] p-3.5 text-[13px] text-[#7A4A00]">
-          <strong>Открыто в {iosInApp}.</strong> Для стабильной работы камеры и GPS на iPhone откройте ссылку в <strong>Safari</strong>.
+        <div className="mt-3 rounded-[16px] bg-[#FFF4E0] p-3 text-[13px] text-[#7A4A00]">
+          <strong>Открыто в {iosInApp}.</strong> Для камеры и GPS на iPhone откройте ссылку в <strong>Safari</strong>.
         </div>
       )}
 
-      {/* Interactive GPS Zone Card (01-home / 02-out-of-zone) */}
-      <div className="cg-card mt-5 overflow-hidden p-3.5">
-        <div className="relative h-[132px] overflow-hidden rounded-[18px] bg-[#E9EFF8] dark:bg-slate-900">
-          {/* Subtle architectural map grid */}
-          <div
-            className="absolute inset-0 opacity-80"
-            style={{
-              backgroundImage:
-                "linear-gradient(rgba(45,91,239,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(45,91,239,0.08) 1px, transparent 1px)",
-              backgroundSize: "22px 22px",
-            }}
-          />
-          {/* Stylized school geofence circle */}
-          <div
-            className={`absolute left-1/2 top-1/2 h-[108px] w-[108px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed transition-colors ${
-              outOfZone
-                ? "border-[#F06A1D]/70 bg-[#F06A1D]/10"
-                : "border-[#2D5BEF]/60 bg-[#2D5BEF]/12"
+      {/* 206px Map Card matching 01-home.html & 02-out-of-zone.html */}
+      <div
+        role="img"
+        aria-label="Карта зоны школы"
+        className="relative mt-5 h-[206px] overflow-hidden rounded-[22px] border-[3px] border-white/90 bg-[#E9EFF8] shadow-[0_10px_28px_rgba(16,35,120,0.22)] dark:border-slate-700/80 dark:bg-slate-900"
+      >
+        {/* Map grid */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "linear-gradient(#DDE5F1 1px, transparent 1px), linear-gradient(90deg, #DDE5F1 1px, transparent 1px)",
+            backgroundSize: outOfZone ? "16px 16px" : "22px 22px",
+          }}
+        />
+        {/* Stylized white streets */}
+        <div
+          className="absolute -left-10 -right-10 h-[12px] bg-white/95 dark:bg-slate-800"
+          style={{ top: outOfZone ? 128 : 82, transform: outOfZone ? "rotate(-6deg)" : "rotate(-8deg)" }}
+        />
+        <div
+          className="absolute -bottom-8 -top-8 w-[10px] bg-white/95 dark:bg-slate-800"
+          style={{ left: outOfZone ? "50%" : "64%", transform: outOfZone ? "rotate(14deg)" : "rotate(12deg)" }}
+        />
+        <div className="absolute -bottom-8 -top-8 left-[14%] w-[8px] bg-white/95 dark:bg-slate-800" />
+        {/* Green park patch */}
+        <div
+          className="absolute rounded-[4px] bg-[#CFE3D3] dark:bg-emerald-950/60"
+          style={
+            outOfZone
+              ? { right: "14%", top: 136, width: 56, height: 36 }
+              : { left: "26%", top: 0, width: 42, height: 44 }
+          }
+        />
+
+        {outOfZone ? (
+          /* Out-of-zone map geometry (02-out-of-zone.html) */
+          <>
+            <div className="absolute left-[14%] top-[62px] h-[74px] w-[74px] rounded-full border-2 border-dashed border-[#2D5BEF] bg-[#2D5BEF]/14" />
+            <div className="absolute left-[calc(14%+22px)] top-[88px] flex h-[22px] w-[30px] items-center justify-center rounded-[5px] bg-[#111318] text-white">
+              <Home className="h-3.5 w-3.5" />
+            </div>
+            <span className="absolute left-[14%] top-[140px] text-[12px] font-bold text-[#2D5BEF]">Школа</span>
+
+            {/* Dashed orange line to user */}
+            <div
+              className="absolute left-[calc(14%+74px)] top-[95px] w-[42%] origin-left border-t-[2.5px] border-dashed border-[#F06A1D]"
+              style={{ transform: "rotate(-11deg)" }}
+            />
+            {distance !== null && (
+              <span className="absolute left-[42%] top-[28px] rounded-[8px] bg-white px-2 py-0.5 text-[13px] font-bold text-[#111318] shadow-[0_2px_8px_rgba(16,35,120,0.15)]">
+                {formatDistanceLabel(distance, "до школы")}
+              </span>
+            )}
+
+            {/* Pulsing Orange User Dot */}
+            <div className="absolute right-[16%] top-[56px] h-4 w-4">
+              <span className="absolute inset-0 animate-ping rounded-full bg-[#F06A1D] opacity-65" />
+              <span className="absolute inset-0 rounded-full border-[3px] border-white bg-[#F06A1D] shadow" />
+            </div>
+            <span className="absolute right-[15%] top-[76px] text-[12px] font-bold text-[#B4470C]">Вы</span>
+          </>
+        ) : (
+          /* In-zone map geometry (01-home.html) */
+          <>
+            <div className="absolute left-1/2 top-[50px] h-[110px] w-[110px] -translate-x-1/2 rounded-full border-2 border-dashed border-[#2D5BEF] bg-[#2D5BEF]/14" />
+            <div className="absolute left-1/2 top-[91px] flex h-[28px] w-[38px] -translate-x-1/2 items-center justify-center rounded-[6px] bg-[#111318] text-white shadow">
+              <Home className="h-4 w-4" />
+            </div>
+
+            {!locating && fix && (
+              <>
+                <div className="absolute left-[57%] top-[74px] h-[14px] w-[14px]">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-[#2D5BEF] opacity-60" />
+                  <span className="absolute inset-0 rounded-full border-[3px] border-white bg-[#2D5BEF] shadow" />
+                </div>
+                <span className="absolute left-[63%] top-[64px] whitespace-nowrap rounded-[8px] bg-white px-2 py-0.5 text-[13px] font-bold text-[#111318] shadow-[0_2px_8px_rgba(16,35,120,0.15)]">
+                  {formatDistanceLabel(distance ?? 0, "до ворот")}
+                </span>
+              </>
+            )}
+          </>
+        )}
+
+        {/* Top-left dark GPS accuracy badge */}
+        <span className="font-mono-gps absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-[8px] bg-[#111318] px-2 py-1 text-[11px] font-bold text-white">
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              locating ? "bg-[#93C5FD]" : outOfZone ? "bg-[#FFB26B]" : "bg-[#7CF0A8]"
             }`}
           />
-          {/* School building badge */}
-          <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center">
-            <span className="rounded-lg bg-[#111318] px-2.5 py-1 text-[11px] font-semibold text-white shadow">
-              {s.name.length > 22 ? `${s.name.slice(0, 22)}…` : s.name}
-            </span>
-          </div>
+          {locating ? "GPS…" : fix ? `GPS ±${Math.round(fix.accuracy)} м` : "Нет GPS"}
+        </span>
 
-          {/* Live User GPS Dot */}
-          {!locating && fix && (
-            <div
-              className="absolute transition-all duration-500"
-              style={{
-                left: inZone ? "56%" : "84%",
-                top: inZone ? "64%" : "24%",
-              }}
-            >
-              <span
-                className={`relative flex h-4 w-4 items-center justify-center rounded-full border-2 border-white shadow ${
-                  inZone ? "bg-[#1F9D5B]" : "bg-[#F06A1D]"
-                }`}
-              >
-                <span
-                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${
-                    inZone ? "bg-[#1F9D5B]" : "bg-[#F06A1D]"
-                  }`}
-                />
-              </span>
-            </div>
-          )}
+        {/* Top-right compact refresh button */}
+        <button
+          type="button"
+          disabled={locating}
+          onClick={() => void refreshLocation()}
+          aria-label="Обновить GPS"
+          className="sm absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full border-0 bg-white/95 p-0 text-[#111318] shadow-sm hover:bg-white"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${locating ? "animate-spin text-[#2D5BEF]" : ""}`} />
+        </button>
 
-          {/* Top-left zone status pill */}
-          <div className="absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[12px] font-semibold text-[#111318] shadow-sm dark:bg-slate-900/90 dark:text-white">
-            <MapPin className={`h-3.5 w-3.5 ${outOfZone ? "text-[#F06A1D]" : "text-[#2D5BEF]"}`} />
-            <span>
-              {locating
-                ? "Ищем GPS…"
-                : inZone
-                  ? hasPolygon
-                    ? "В контуре школы"
-                    : `${Math.round(distance ?? 0)} м от ворот`
-                  : distance !== null
-                    ? `${Math.round(distance)} м от школы`
-                    : "GPS недоступен"}
-            </span>
-          </div>
+        {/* Bottom-left mono coordinates */}
+        {fix && (
+          <span className="font-mono-gps absolute bottom-2 left-2.5 rounded-[6px] bg-white/92 px-2 py-0.5 text-[10px] font-medium text-[#3A3F4B]">
+            {fix.lat.toFixed(4)}° с.ш. · {fix.lng.toFixed(4)}° в.д.
+          </span>
+        )}
 
-          {/* Refresh button on map */}
-          <button
-            type="button"
-            disabled={locating}
-            onClick={() => void refreshLocation()}
-            aria-label="Обновить геолокацию"
-            className="sm absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full border-0 bg-white/95 p-0 text-[#111318] shadow-sm hover:bg-white dark:bg-slate-900/90 dark:text-white"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${locating ? "animate-spin text-[#2D5BEF]" : ""}`} />
-          </button>
-
-          {/* Bottom-left mono GPS telemetry */}
-          {fix && (
-            <div className="font-mono-gps absolute bottom-2 left-2.5 rounded-md bg-[#111318]/75 px-2 py-0.5 text-[11px] text-white backdrop-blur-sm">
-              {fix.lat.toFixed(4)}, {fix.lng.toFixed(4)} · ±{Math.round(fix.accuracy)}м
-            </div>
-          )}
-        </div>
+        {/* Bottom-right zone label */}
+        <span className="absolute bottom-2 right-2.5 rounded-[6px] bg-white/80 px-1.5 py-0.5 text-[12px] font-semibold text-[#2D5BEF]">
+          {hasPolygon ? "Зона школы · контур" : `Зона школы · ${s.radius_meters} м`}
+        </span>
       </div>
 
-      {/* Big Live Clock + Status Pill */}
-      <div className="mt-6 flex flex-col items-center text-center">
-        <div className="text-[60px] font-bold leading-none tracking-[-0.04em] text-[#111318] tabular-nums dark:text-white">
+      {/* Date + HUGE WHITE CLOCK + Translucent Pill (inside blue gradient!) */}
+      <div className="mt-5 flex flex-col items-center gap-1 text-center">
+        <span className="text-[17px] text-[#DCE5FF]">{formatTodayHeading(tz)}</span>
+        <h1 className="m-0 text-[60px] font-bold leading-none tracking-[-0.04em] text-white tabular-nums">
           {clock.hhmm}
-        </div>
+        </h1>
 
-        <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
           {locating && !fix ? (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-[#F1F2F5] px-4 text-[15px] font-medium text-[#5A606C] dark:bg-slate-800 dark:text-slate-300">
-              <Loader2 className="h-4 w-4 animate-spin text-[#2D5BEF]" />
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-medium text-white">
+              <Loader2 className="h-4 w-4 animate-spin text-white" />
               Определяем местоположение…
             </span>
           ) : outOfZone ? (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-[#FFF1E8] px-4 text-[15px] font-semibold text-[#9A3A08] dark:bg-orange-950/50 dark:text-orange-300">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#F06A1D]" />
-              {distance !== null ? `Вы вне зоны · ${Math.round(distance)} м` : "Нет сигнала GPS"}
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-[#FFF1E8] px-4 text-[15px] font-semibold text-[#9A3A08]">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#F06A1D] shadow-[0_0_0_4px_rgba(240,106,29,0.2)]" />
+              Вы вне зоны школы
             </span>
           ) : isInside ? (
-            <span
-              className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-[15px] font-semibold ${
-                firstInLate
-                  ? "bg-[#FFF4E0] text-[#7A4A00] dark:bg-amber-950/50 dark:text-amber-200"
-                  : "bg-[#EAF6EF] text-[#14532D] dark:bg-emerald-950/50 dark:text-emerald-300"
-              }`}
-            >
-              <span
-                className={`h-2.5 w-2.5 rounded-full ${firstInLate ? "bg-[#F2A516]" : "bg-[#1F9D5B]"}`}
-              />
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-medium text-white">
+              <Check className={`h-4 w-4 ${firstInLate ? "text-[#FCD34D]" : "text-[#7CF0A8]"}`} strokeWidth={3} />
               Приход в {firstInText} · {firstInLate ? "опоздание" : "вовремя"}
             </span>
           ) : isFinished ? (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-[#F1F2F5] px-4 text-[15px] font-semibold text-[#4A5060] dark:bg-slate-800 dark:text-slate-300">
-              <Clock className="h-4 w-4" />
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-medium text-white">
+              <Check className="h-4 w-4 text-[#7CF0A8]" strokeWidth={3} />
               День завершён · {firstInText} – {lastOutText}
             </span>
           ) : (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-[#EAF6EF] px-4 text-[15px] font-semibold text-[#14532D] dark:bg-emerald-950/50 dark:text-emerald-300">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#1F9D5B]" />
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-medium text-white">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#7CF0A8] shadow-[0_0_0_4px_rgba(124,240,168,0.25)]" />
               Вы в школе
             </span>
           )}
         </div>
       </div>
 
-      {/* Inline alerts */}
+      {/* Inline feedback */}
       {actionError && (
-        <div role="alert" className="error mt-4 flex items-start gap-2 text-[14px]">
+        <div role="alert" className="error mt-5 flex items-start gap-2 text-[14px]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{actionError}</span>
         </div>
       )}
       {actionSuccess && (
-        <div role="status" className="success mt-4 flex items-center gap-2 text-[14px]">
+        <div role="status" className="success mt-5 flex items-center gap-2 text-[14px]">
           <Check className="h-4 w-4 shrink-0" />
           <span>{actionSuccess}</span>
         </div>
       )}
       {manualSentMsg && (
-        <div role="status" className="success mt-4 flex items-center gap-2 text-[14px]">
+        <div role="status" className="success mt-5 flex items-center gap-2 text-[14px]">
           <Check className="h-4 w-4 shrink-0" />
           <span>{manualSentMsg}</span>
         </div>
       )}
 
-      {/* Primary Action Area */}
-      <div className="mt-6 flex flex-col gap-3">
+      {/* Primary Action Area (below gradient on crisp white background) */}
+      <div className="mt-auto flex flex-col items-center gap-3 pt-9">
         {!loadingFace && !faceProfile ? (
-          /* First-time face onboarding prompt */
-          <div className="cg-card border-2 border-[#2D5BEF]/25 p-4 text-center">
+          <div className="cg-card w-full border-2 border-[#2D5BEF]/25 p-4 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF2FE] text-[#2D5BEF] dark:bg-blue-950/60 dark:text-blue-300">
               <ScanFace className="h-6 w-6" />
             </div>
@@ -706,13 +745,13 @@ export default function CheckInPage() {
             </button>
           </div>
         ) : outOfZone ? (
-          /* 02-out-of-zone CTA + Help Card */
           <>
             <button
               type="button"
               disabled
-              className="h-[72px] w-full rounded-[24px] border-2 border-dashed border-[#DDE1E8] bg-[#F5F7FB] text-[20px] font-semibold text-[#6B7180] opacity-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500"
+              className="flex h-[72px] w-full items-center justify-center gap-3 rounded-[24px] border-2 border-dashed border-[#C3C8D2] bg-[#F4F5F8] text-[21px] font-semibold text-[#6B7180] opacity-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500"
             >
+              <Lock className="h-6 w-6" />
               {isInside ? "Отметить уход" : "Отметить приход"}
             </button>
 
@@ -720,7 +759,7 @@ export default function CheckInPage() {
               type="button"
               disabled={locating}
               onClick={() => void refreshLocation()}
-              className="mx-auto h-11 rounded-full border-0 bg-[#EEF2FE] px-5 text-[15px] font-semibold text-[#2D5BEF] hover:bg-[#E1E8FD] dark:bg-blue-950/60 dark:text-blue-300"
+              className="h-[48px] rounded-full border-0 bg-[#2D5BEF] px-5 text-[16px] font-semibold text-white shadow-[0_6px_18px_rgba(45,91,239,0.3)] hover:bg-[#1E44C8]"
             >
               <RefreshCw className={`h-4 w-4 ${locating ? "animate-spin" : ""}`} />
               Обновить местоположение
@@ -731,7 +770,7 @@ export default function CheckInPage() {
             )}
 
             {/* Expandable "Вы в школе, но видите это?" card */}
-            <div className="cg-card mt-1 overflow-hidden">
+            <div className="cg-card mt-1 w-full overflow-hidden">
               <button
                 type="button"
                 onClick={() => setHelpOpen((v) => !v)}
@@ -758,7 +797,7 @@ export default function CheckInPage() {
                       void requestManualAdminCheckIn(
                         "gps_issue",
                         distance !== null
-                          ? `GPS показал ${Math.round(distance)} м от школы`
+                          ? `GPS показал ${formatDistanceLabel(distance, "до школы")}`
                           : locationError || "Сбой GPS в здании школы",
                       )
                     }
@@ -772,47 +811,47 @@ export default function CheckInPage() {
             </div>
           </>
         ) : (
-          /* 01-home Primary 72px CTA */
-          <button
-            type="button"
-            disabled={!online || locating || loadingToday || loadingFace}
-            onClick={() => {
-              setActionError(null);
-              setActionSuccess(null);
-              setScannerTask({ kind: "checkin", eventType: isInside ? "check_out" : "check_in" });
-            }}
-            className={`h-[72px] w-full rounded-[24px] border-0 text-[20px] font-semibold transition ${
-              isInside
-                ? "bg-[#111318] text-white shadow-[0_12px_28px_rgba(17,19,24,0.22)] hover:bg-[#222631] dark:bg-slate-800"
-                : "bg-[#2D5BEF] text-white shadow-[0_12px_28px_rgba(45,91,239,0.34)] hover:bg-[#1E44C8]"
-            }`}
-          >
-            {loadingToday || locating ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : (
-              <ScanFace className="h-6 w-6" />
-            )}
-            {isInside ? "Отметить уход" : isFinished ? "Отметить приход снова" : "Отметить приход"}
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={!online || locating || loadingToday || loadingFace}
+              onClick={() => {
+                setActionError(null);
+                setActionSuccess(null);
+                setScannerTask({ kind: "checkin", eventType: isInside ? "check_out" : "check_in" });
+              }}
+              className={`h-[72px] w-full rounded-[24px] border-0 text-[21px] font-semibold transition ${
+                isInside
+                  ? "bg-[#111318] text-white shadow-[0_12px_28px_rgba(17,19,24,0.22)] hover:bg-[#222631] dark:bg-slate-800"
+                  : "bg-[#2D5BEF] text-white shadow-[0_10px_28px_rgba(45,91,239,0.35)] hover:bg-[#1E44C8]"
+              }`}
+            >
+              {loadingToday || locating ? (
+                <Loader2 className="h-6 w-6 animate-spin" />
+              ) : (
+                <ScanFace className="h-6 w-6" />
+              )}
+              {isInside ? "Отметить уход" : isFinished ? "Отметить приход снова" : "Отметить приход"}
+            </button>
+            <span className="text-[16px] text-[#5A606C] dark:text-slate-400">
+              Можно отметиться до {s.work_start_time.slice(0, 5)}
+            </span>
+          </>
         )}
 
-        {/* Secondary link: Не смогу прийти или опоздаю */}
-        <div className="pt-2 text-center">
-          <Link to="/absence" className="text-[15px] font-semibold text-[#2D5BEF] no-underline hover:underline dark:text-blue-400">
-            Не смогу прийти или опоздаю
-          </Link>
-        </div>
+        <Link
+          to="/absence"
+          className="px-3 py-1.5 text-[16px] font-semibold text-[#2D5BEF] no-underline hover:underline dark:text-blue-400"
+        >
+          Не смогу прийти или опоздаю
+        </Link>
       </div>
 
       {/* Face Scan Modal (03-face-scan + 04-scan-failed) */}
       {scannerTask && (
         <FaceScannerModal
           mode={scannerTask.kind === "register" ? "register" : "verify"}
-          title={
-            scannerTask.kind === "register"
-              ? "Регистрация лица"
-              : "Посмотрите в камеру"
-          }
+          title={scannerTask.kind === "register" ? "Регистрация лица" : "Посмотрите в камеру"}
           subtitle={
             scannerTask.kind === "register"
               ? "Сделаем 3 кадра и сохраним ваш эталон"

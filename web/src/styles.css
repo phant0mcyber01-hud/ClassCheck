@@ -301,6 +301,21 @@
     background: linear-gradient(180deg, #1e42bd 0px, #1a379f 205px, #132568 300px, #0d193d 380px, #070d1c 460px);
   }
 
+  /* Deep hero gradient for Teacher Home (01-home / 02-out-of-zone / 05-success) extending below white clock & pill */
+  .cg-teacher-home-bg {
+    background: linear-gradient(180deg, #2a57ec 0px, #3d6ef5 445px, #6c91f8 495px, #afc3fb 540px, #e6edfe 580px, #ffffff 615px);
+  }
+
+  .dark .cg-teacher-home-bg {
+    background: linear-gradient(180deg, #1e42bd 0px, #1a379f 445px, #132568 505px, #0d193d 555px, #070d1c 615px);
+  }
+
+  .cg-admin-shell .cg-teacher-home-bg {
+    border-radius: 32px;
+    overflow: hidden;
+    box-shadow: 0 18px 48px rgba(16, 35, 120, 0.16);
+  }
+
   @media (display-mode: standalone) {
     .cg-admin-shell,
     .cg-teacher-frame {
