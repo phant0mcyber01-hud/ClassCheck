@@ -424,7 +424,7 @@ export default function CheckInPage() {
     const isCheckIn = successView.eventType === "check_in";
     const isLate = isCheckIn && successView.lateMinutes > 0;
     return (
-      <div className="cg-teacher-home-bg flex min-h-full flex-col items-center px-5 pb-12 pt-10 text-center">
+      <div className="cg-teacher-home-bg cg-safe-pt flex min-h-[100dvh] flex-col items-center px-5 pb-12 text-center">
         <div className="cg-pop flex h-[96px] w-[96px] items-center justify-center rounded-full bg-white text-[#1F9D5B] shadow-[0_14px_34px_rgba(16,35,120,0.18)]">
           <Check className="h-12 w-12" strokeWidth={3} />
         </div>
@@ -443,13 +443,13 @@ export default function CheckInPage() {
                 Опоздание на {successView.lateMinutes} мин
               </span>
             ) : (
-              <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-semibold text-white">
+              <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white">
                 <span className="h-2.5 w-2.5 rounded-full bg-[#7CF0A8] shadow-[0_0_0_4px_rgba(124,240,168,0.25)]" />
                 Вовремя · за {successView.earlyMinutes} мин до начала
               </span>
             )
           ) : (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-semibold text-white">
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-semibold text-white">
               Хорошего вечера!
             </span>
           )}
@@ -501,13 +501,13 @@ export default function CheckInPage() {
     firstInText && firstInText !== "—" && parseHhMmToMinutes(firstInText) > startMins;
 
   return (
-    <div className="cg-teacher-home-bg flex min-h-full flex-col px-5 pb-32 pt-5">
+    <div className="cg-teacher-home-bg cg-safe-pt flex min-h-[100dvh] flex-col px-5 pb-32">
       {/* Header Row matching 01-home.html (Avatar left, Greeting + Name center, Help right) */}
       <div className="flex items-center gap-3">
         <Link
           to="/profile"
           aria-label="Профиль"
-          className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border-2 border-white/60 bg-white/22 text-[17px] font-semibold text-white no-underline"
+          className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border-2 border-white/60 bg-white/20 text-[17px] font-semibold text-white no-underline"
         >
           {initialsOf(p.full_name)}
         </Link>
@@ -524,7 +524,7 @@ export default function CheckInPage() {
           onClick={() => setHelpOpen((v) => !v)}
           aria-label="Помощь"
           title="Помощь и ручная отметка"
-          className="sm flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border-0 bg-white/16 p-0 text-white hover:bg-white/25"
+          className="sm flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border-0 bg-white/20 p-0 text-white hover:bg-white/30"
         >
           <HelpCircle className="h-5 w-5" />
         </button>
@@ -582,7 +582,7 @@ export default function CheckInPage() {
         {outOfZone ? (
           /* Out-of-zone map geometry (02-out-of-zone.html) */
           <>
-            <div className="absolute left-[14%] top-[62px] h-[74px] w-[74px] rounded-full border-2 border-dashed border-[#2D5BEF] bg-[#2D5BEF]/14" />
+            <div className="absolute left-[14%] top-[62px] h-[74px] w-[74px] rounded-full border-2 border-dashed border-[#2D5BEF] bg-[#2D5BEF]/15" />
             <div className="absolute left-[calc(14%+22px)] top-[88px] flex h-[22px] w-[30px] items-center justify-center rounded-[5px] bg-[#111318] text-white">
               <Home className="h-3.5 w-3.5" />
             </div>
@@ -609,7 +609,7 @@ export default function CheckInPage() {
         ) : (
           /* In-zone map geometry (01-home.html) */
           <>
-            <div className="absolute left-1/2 top-[50px] h-[110px] w-[110px] -translate-x-1/2 rounded-full border-2 border-dashed border-[#2D5BEF] bg-[#2D5BEF]/14" />
+            <div className="absolute left-1/2 top-[50px] h-[110px] w-[110px] -translate-x-1/2 rounded-full border-2 border-dashed border-[#2D5BEF] bg-[#2D5BEF]/15" />
             <div className="absolute left-1/2 top-[91px] flex h-[28px] w-[38px] -translate-x-1/2 items-center justify-center rounded-[6px] bg-[#111318] text-white shadow">
               <Home className="h-4 w-4" />
             </div>
@@ -651,7 +651,7 @@ export default function CheckInPage() {
 
         {/* Bottom-left mono coordinates */}
         {fix && (
-          <span className="font-mono-gps absolute bottom-2 left-2.5 rounded-[6px] bg-white/92 px-2 py-0.5 text-[10px] font-medium text-[#3A3F4B]">
+          <span className="font-mono-gps absolute bottom-2 left-2.5 rounded-[6px] bg-white/90 px-2 py-0.5 text-[10px] font-medium text-[#3A3F4B]">
             {fix.lat.toFixed(4)}° с.ш. · {fix.lng.toFixed(4)}° в.д.
           </span>
         )}
@@ -671,7 +671,7 @@ export default function CheckInPage() {
 
         <div className="mt-2 flex flex-wrap justify-center gap-2">
           {locating && !fix ? (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-medium text-white">
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-medium text-white">
               <Loader2 className="h-4 w-4 animate-spin text-white" />
               Определяем местоположение…
             </span>
@@ -681,17 +681,17 @@ export default function CheckInPage() {
               Вы вне зоны школы
             </span>
           ) : isInside ? (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-medium text-white">
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-medium text-white">
               <Check className={`h-4 w-4 ${firstInLate ? "text-[#FCD34D]" : "text-[#7CF0A8]"}`} strokeWidth={3} />
               Приход в {firstInText} · {firstInLate ? "опоздание" : "вовремя"}
             </span>
           ) : isFinished ? (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-medium text-white">
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-medium text-white">
               <Check className="h-4 w-4 text-[#7CF0A8]" strokeWidth={3} />
               День завершён · {firstInText} – {lastOutText}
             </span>
           ) : (
-            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/18 px-4 text-[15px] font-medium text-white">
+            <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-medium text-white">
               <span className="h-2.5 w-2.5 rounded-full bg-[#7CF0A8] shadow-[0_0_0_4px_rgba(124,240,168,0.25)]" />
               Вы в школе
             </span>

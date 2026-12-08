@@ -46,6 +46,10 @@ const migration10 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261207000001_attendance_requests.sql"),
   "utf8",
 );
+const migration11 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261208000001_developer_full_admin_roles.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
@@ -81,6 +85,7 @@ async function createDb() {
   await db.exec(migration8);
   await db.exec(migration9);
   await db.exec(migration10);
+  await db.exec(migration11);
 
   await db.exec(`
     insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
@@ -170,16 +175,10 @@ test("RLS: разграничение прав учителя, завуча, р�
   assert.equal(devFlags.rows[0].adm, true);
   assert.equal(devFlags.rows[0].dev, true);
 
-  // Завуч не может править отметки чужой школы
+  // Разработчик не может править отметки чужой школы и не может деактивировать себя
   await assert.rejects(
-    as(ADMIN_1, `select admin_create_log('${TEACHER_OTHER}', 'check_in', '2026-11-16 08:00', 'Тест')`),
+    as(DEV_1, `select admin_create_log('${TEACHER_OTHER}', 'check_in', '2026-11-16 08:00', 'Тест')`),
     /FORBIDDEN/,
-  );
-
-  // Завуч и разработчик не могут деактивировать себя
-  await assert.rejects(
-    as(ADMIN_1, `update users set is_active = false where id = '${ADMIN_1}'`),
-    /CANNOT_DEMOTE_SELF/,
   );
   await assert.rejects(
     as(DEV_1, `update users set is_active = false where id = '${DEV_1}'`),
@@ -230,23 +229,23 @@ test("ручная корректировка, аудит истории, таб
   const { as } = await createDb();
 
   await assert.rejects(
-    as(ADMIN_1, `select admin_create_log('${TEACHER_1}', 'check_in', '2026-11-16 08:00', '   ')`),
+    as(DEV_1, `select admin_create_log('${TEACHER_1}', 'check_in', '2026-11-16 08:00', '   ')`),
     /REASON_REQUIRED/,
   );
 
   const created = await as(
-    ADMIN_1,
+    DEV_1,
     `select * from admin_create_log('${TEACHER_1}', 'check_in', '2026-11-16 08:45', 'Забыл телефон')`,
   );
   assert.equal(created.rows[0].is_manual, true);
-  assert.equal(created.rows[0].edited_by, ADMIN_1);
+  assert.equal(created.rows[0].edited_by, DEV_1);
 
   await as(
-    ADMIN_1,
+    DEV_1,
     `select * from admin_create_log('${TEACHER_1}', 'check_out', '2026-11-16 15:00', 'Забыл телефон')`,
   );
   await as(
-    ADMIN_1,
+    DEV_1,
     `select * from admin_update_log('${created.rows[0].id}', '2026-11-16 08:15', 'Сбой датчика GPS')`,
   );
 
@@ -259,7 +258,7 @@ test("ручная корректировка, аудит истории, таб
     ["create", "create", "update"],
   );
 
-  // 08:15 -> 15:00 = 405 минут
+  // 08:15 -> 15:00 = 405 минут (завуч видит отчёт get_timesheet)
   const timesheet = await as(
     ADMIN_1,
     "select worked_minutes, has_manual from get_timesheet('2026-11-16', '2026-11-16')",
@@ -275,7 +274,7 @@ test("ручная корректировка, аудит истории, таб
   assert.equal(teacherTs.rows[0].worked_minutes, 405);
 
   // Аннулирование исключает запись из расчётов, сохраняя в истории
-  await as(ADMIN_1, `select admin_annul_log('${created.rows[0].id}', 'Ошибочная запись')`);
+  await as(DEV_1, `select admin_annul_log('${created.rows[0].id}', 'Ошибочная запись')`);
   const afterAnnul = await as(
     ADMIN_1,
     "select worked_minutes from get_timesheet('2026-11-16', '2026-11-16')",
@@ -295,19 +294,11 @@ test("защита от эскалации привилегий, изоляци�
     /permission denied/,
   );
 
-  // Завуч не может повысить себя или коллегу до developer и не может деактивировать developer
-  await assert.rejects(
-    as(ADMIN_1, `update users set role = 'developer' where id = '${ADMIN_1}'`),
-    /CANNOT_DEMOTE_SELF|FORBIDDEN_DEVELOPER_ROLE/,
-  );
-  await assert.rejects(
-    as(ADMIN_1, `update users set role = 'developer' where id = '${TEACHER_1}'`),
-    /FORBIDDEN_DEVELOPER_ROLE/,
-  );
-  await assert.rejects(
-    as(ADMIN_1, `update users set is_active = false where id = '${DEV_1}'`),
-    /FORBIDDEN_DEVELOPER_ROLE/,
-  );
+  // Завуч вообще не может изменять таблицу users (RLS блокирует update)
+  const updSelf = await as(ADMIN_1, `update users set role = 'developer' where id = '${ADMIN_1}' returning id`);
+  assert.equal(updSelf.rows.length, 0);
+  const updDev = await as(ADMIN_1, `update users set is_active = false where id = '${DEV_1}' returning id`);
+  assert.equal(updDev.rows.length, 0);
 
   // Очистка секретов, JWT и координат в телеметрии на сервере
   const secretJwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTYifQ.sig_part_abc";
@@ -412,7 +403,7 @@ test("ревью-фиксы: рекурсивная очистка JSONB, защ
   assert.equal(dev1Orphan.rows[0].c, 0);
 
   // Деактивированный пользователь не может писать телеметрию
-  await as(ADMIN_1, `update users set is_active = false where id = '${TEACHER_1}'`);
+  await as(DEV_1, `update users set is_active = false where id = '${TEACHER_1}'`);
   await assert.rejects(
     as(TEACHER_1, `select log_telemetry('info', 'after.ban', 'should fail')`),
     /USER_INACTIVE/,
@@ -425,7 +416,7 @@ test("полигональная геозона (4-угольник и 5-уго�
   // Менее 3 вершин запрещено CHECK-ограничением
   await assert.rejects(
     as(
-      ADMIN_1,
+      DEV_1,
       `update schools set geofence_polygon = '[[55.75, 37.61], [55.76, 37.62]]'::jsonb where id = '${SCHOOL_1}'`,
     ),
     /schools_geofence_polygon_check/,
@@ -439,7 +430,7 @@ test("полигональная геозона (4-угольник и 5-уго�
     [55.7506, 37.6176],
   ];
   await as(
-    ADMIN_1,
+    DEV_1,
     `update schools set geofence_polygon = $1::jsonb where id = '${SCHOOL_1}'`,
     [JSON.stringify(quad)],
   );
@@ -466,7 +457,7 @@ test("полигональная геозона (4-угольник и 5-уго�
     [55.7515, 37.6173],
   ];
   await as(
-    ADMIN_1,
+    DEV_1,
     `update schools set geofence_polygon = $1::jsonb where id = '${SCHOOL_1}'`,
     [JSON.stringify(pentagon)],
   );
@@ -480,7 +471,7 @@ test("полигональная геозона (4-угольник и 5-уго�
   assert.equal(insidePent.rows[0].distance_to_school, 0);
 
   // Откат на круговой радиус при geofence_polygon = null
-  await as(ADMIN_1, `update schools set geofence_polygon = null where id = '${SCHOOL_1}'`);
+  await as(DEV_1, `update schools set geofence_polygon = null where id = '${SCHOOL_1}'`);
   const circleFallback = await as(
     TEACHER_1,
     "select event_type from register_attendance('check_in', 55.751244, 37.618423, false)",
@@ -575,20 +566,20 @@ test("security audit: уникальность устройства, запре�
 
   // 3. Невалидный часовой пояс или пустое имя школы отклоняются триггером (защита от поломки всех RPC школы)
   await assert.rejects(
-    as(ADMIN_1, `update schools set timezone = 'Not/A_Real_Timezone' where id = '${SCHOOL_1}'`),
+    as(DEV_1, `update schools set timezone = 'Not/A_Real_Timezone' where id = '${SCHOOL_1}'`),
     /INVALID_TIMEZONE/,
   );
   await assert.rejects(
-    as(ADMIN_1, `update schools set name = '   ' where id = '${SCHOOL_1}'`),
+    as(DEV_1, `update schools set name = '   ' where id = '${SCHOOL_1}'`),
     /INVALID_SCHOOL_NAME/,
   );
 
   // Валидный часовой пояс сохраняется без ошибок
-  await as(ADMIN_1, `update schools set timezone = 'Asia/Tashkent' where id = '${SCHOOL_1}'`);
+  await as(DEV_1, `update schools set timezone = 'Asia/Tashkent' where id = '${SCHOOL_1}'`);
 
   // 4. Пустое ФИО сотрудника отклоняется
   await assert.rejects(
-    as(ADMIN_1, `update users set full_name = '   ' where id = '${TEACHER_1}'`),
+    as(DEV_1, `update users set full_name = '   ' where id = '${TEACHER_1}'`),
     /INVALID_FULL_NAME/,
   );
 
@@ -598,7 +589,7 @@ test("security audit: уникальность устройства, запре�
     /INVALID_DATE_RANGE/,
   );
   await assert.rejects(
-    as(ADMIN_1, `select * from admin_create_log('${TEACHER_1}', 'check_in', '2026-11-16 08:30', '${"А".repeat(505)}')`),
+    as(DEV_1, `select * from admin_create_log('${TEACHER_1}', 'check_in', '2026-11-16 08:30', '${"А".repeat(505)}')`),
     /REASON_TOO_LONG/,
   );
 
@@ -700,38 +691,60 @@ test("заявки учителей (attendance_requests): RLS, изоляция
   const a1Rows = await as(ADMIN_1, "select id from attendance_requests");
   assert.equal(a1Rows.rows.length, 2);
 
-  // 3. Учитель не может рассматривать заявки, а завуч — чужой школы
+  // 3. Учитель и завуч (только отчёты) не могут рассматривать заявки, а разработчик — чужой школы
   await assert.rejects(
     as(TEACHER_1, `select * from admin_review_request('${reqId1}', 'approved', null)`),
     /FORBIDDEN/,
   );
   await assert.rejects(
-    as(ADMIN_1, `select * from admin_review_request('${reqOtherId}', 'approved', null)`),
+    as(ADMIN_1, `select * from admin_review_request('${reqId1}', 'approved', null)`),
+    /FORBIDDEN/,
+  );
+  await assert.rejects(
+    as(DEV_1, `select * from admin_review_request('${reqOtherId}', 'approved', null)`),
     /REQUEST_NOT_FOUND/,
   );
 
-  // 4. Одобрение manual_checkin автоматически создаёт ручную отметку check_in и запись аудита
-  const approved = await as(ADMIN_1, `select * from admin_review_request('${reqId1}', 'approved', 'Подтверждено')`);
+  // 4. Одобрение manual_checkin разработчиком автоматически создаёт ручную отметку check_in и запись аудита
+  const approved = await as(DEV_1, `select * from admin_review_request('${reqId1}', 'approved', 'Подтверждено')`);
   assert.equal(approved.rows[0].status, "approved");
 
-  const logs = await as(ADMIN_1, `select event_type, is_manual, edit_reason from attendance_logs where user_id = '${TEACHER_1}'`);
+  const logs = await as(DEV_1, `select event_type, is_manual, edit_reason from attendance_logs where user_id = '${TEACHER_1}'`);
   assert.equal(logs.rows.length, 1);
   assert.equal(logs.rows[0].event_type, "check_in");
   assert.equal(logs.rows[0].is_manual, true);
   assert.match(logs.rows[0].edit_reason, /GPS показал 1,2 км/);
 
-  const hist = await as(ADMIN_1, "select action from attendance_log_history");
+  const hist = await as(DEV_1, "select action from attendance_log_history");
   assert.equal(hist.rows.length, 1);
   assert.equal(hist.rows[0].action, "create");
 
   // 5. Повторное рассмотрение запрещено
   await assert.rejects(
-    as(ADMIN_1, `select * from admin_review_request('${reqId1}', 'rejected', null)`),
+    as(DEV_1, `select * from admin_review_request('${reqId1}', 'rejected', null)`),
     /ALREADY_REVIEWED/,
   );
 
   // 6. Отклонение с комментарием сохраняет admin_comment
-  const rejected = await as(ADMIN_1, `select * from admin_review_request('${reqId2}', 'rejected', 'Уточните причину')`);
+  const rejected = await as(DEV_1, `select * from admin_review_request('${reqId2}', 'rejected', 'Уточните причину')`);
   assert.equal(rejected.rows[0].status, "rejected");
   assert.equal(rejected.rows[0].admin_comment, "Уточните причину");
+});
+
+test("разделение прав: завуч (admin) видит только отчёты, разработчик (developer) имеет полный доступ", async () => {
+  const { as } = await createDb();
+
+  // Завуч может читать отчёты get_timesheet и get_presence
+  const ts = await as(ADMIN_1, "select * from get_timesheet('2026-12-01', '2026-12-08')");
+  assert.ok(Array.isArray(ts.rows));
+  const pr = await as(ADMIN_1, "select * from get_presence('2026-12-08')");
+  assert.ok(pr.rows.length >= 1);
+
+  // Завуч НЕ может менять настройки школы и НЕ может создавать/править отметки
+  const schoolUpd = await as(ADMIN_1, `update schools set name = 'Хак' where id = '${SCHOOL_1}' returning id`);
+  assert.equal(schoolUpd.rows.length, 0);
+  await assert.rejects(
+    as(ADMIN_1, `select * from admin_create_log('${TEACHER_1}', 'check_in', '2026-12-08 08:00', 'Тест')`),
+    /FORBIDDEN/,
+  );
 });

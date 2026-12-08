@@ -56,7 +56,7 @@ export default function LateReasonPage() {
   }
 
   return (
-    <div className="flex min-h-full flex-col bg-white px-5 pb-8 pt-6 dark:bg-[#070d1c]">
+    <div className="cg-safe-pt flex min-h-[100dvh] flex-col bg-white px-5 pb-8 dark:bg-[#070d1c]">
       <div className="flex items-center gap-3">
         <button
           type="button"

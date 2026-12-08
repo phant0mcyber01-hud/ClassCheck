@@ -11,7 +11,6 @@ import {
   Moon,
   ScanFace,
   ShieldCheck,
-  Smartphone,
   Sun,
   XCircle,
 } from "lucide-react";
@@ -49,7 +48,8 @@ export default function ProfilePage({
   const navigate = useNavigate();
   const p = profile!;
   const s = school!;
-  const isAdmin = p.role === "admin" || p.role === "developer";
+  const isDev = p.role === "developer";
+  const isAdmin = p.role === "admin" || isDev;
 
   const [faceProfile, setFaceProfile] = useState<FaceProfile | null>(null);
   const [loadingFace, setLoadingFace] = useState(true);
@@ -106,7 +106,7 @@ export default function ProfilePage({
   }
 
   return (
-    <div className="flex min-h-full flex-col px-5 pb-32 pt-6">
+    <div className="cg-teacher-sub-bg cg-safe-pt flex min-h-[100dvh] flex-col px-5 pb-32">
       {/* Header */}
       <div className="flex items-center gap-3.5 text-white">
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/60 bg-white/20 text-[18px] font-bold">
@@ -114,7 +114,7 @@ export default function ProfilePage({
         </div>
         <div className="min-w-0">
           <div className="text-[14px] text-[#DCE5FF]">
-            {p.role === "developer" ? "Разработчик" : p.role === "admin" ? "Администратор" : "Учитель"}
+            {isDev ? "Разработчик (Полный доступ)" : isAdmin ? "Завуч (Отчёты)" : "Учитель"}
           </div>
           <h1 className="m-0 truncate text-[22px] font-bold leading-tight text-white">{p.full_name}</h1>
           {p.email && <div className="truncate text-[13px] text-[#DCE5FF]/90">{p.email}</div>}
@@ -200,7 +200,7 @@ export default function ProfilePage({
             {loadingFace ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
             {faceProfile ? "Проверить лицо" : "Сфотографировать лицо"}
           </button>
-          {faceProfile && isAdmin && (
+          {faceProfile && isDev && (
             <button
               type="button"
               disabled={resetting}
@@ -218,12 +218,12 @@ export default function ProfilePage({
       <div className="cg-card mt-4 divide-y divide-[#EEF0F4] p-2 dark:divide-slate-800">
         {isAdmin && (
           <Link
-            to="/presence"
+            to={isDev ? "/presence" : "/timesheet"}
             className="flex h-14 items-center justify-between rounded-[16px] px-3.5 text-[15px] font-semibold text-[#2D5BEF] no-underline hover:bg-[#F5F7FB] dark:text-blue-400 dark:hover:bg-slate-800/60"
           >
             <span className="flex items-center gap-3">
               <LayoutDashboard className="h-5 w-5" />
-              Панель администратора
+              {isDev ? "Панель администратора" : "Перейти к отчётам"}
             </span>
             <span>→</span>
           </Link>
@@ -242,17 +242,6 @@ export default function ProfilePage({
             {theme === "light" ? "Светлая" : "Тёмная"}
           </span>
         </button>
-
-        <Link
-          to="/apps"
-          className="flex h-14 items-center justify-between rounded-[16px] px-3.5 text-[15px] font-medium text-[#111318] no-underline hover:bg-[#F5F7FB] dark:text-white dark:hover:bg-slate-800/60"
-        >
-          <span className="flex items-center gap-3">
-            <Smartphone className="h-5 w-5 text-[#5A606C]" />
-            Установка на телефон (PWA)
-          </span>
-          <span className="text-[#5A606C]">→</span>
-        </Link>
 
         <button
           type="button"

@@ -110,7 +110,8 @@ function initialsOf(name: string): string {
 }
 
 export default function TimesheetPage() {
-  const { school } = useAuth();
+  const { profile, school } = useAuth();
+  const isDev = profile?.role === "developer";
   const s = school!;
   const tz = s.timezone;
   const today = todayInTz(tz);
@@ -1002,7 +1003,7 @@ export default function TimesheetPage() {
                           </button>
                         )}
                       </div>
-                      {!l.is_annulled && (
+                      {!l.is_annulled && isDev && (
                         <div className="actions">
                           <button type="button" className="sm" onClick={() => setEditMode({ kind: "update", log: l })}>
                             <Edit3 className="h-3 w-3" />
@@ -1026,16 +1027,18 @@ export default function TimesheetPage() {
             )}
 
             <div className="modal-footer">
-              <button
-                type="button"
-                className="primary"
-                onClick={() =>
-                  setEditMode({ kind: "create", defaultUserId: cellModal.user.id, defaultDate: cellModal.day })
-                }
-              >
-                <Plus className="h-4 w-4" />
-                Добавить отметку
-              </button>
+              {isDev && (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() =>
+                    setEditMode({ kind: "create", defaultUserId: cellModal.user.id, defaultDate: cellModal.day })
+                  }
+                >
+                  <Plus className="h-4 w-4" />
+                  Добавить отметку
+                </button>
+              )}
               <button type="button" onClick={() => setCellModal(null)}>
                 Закрыть
               </button>

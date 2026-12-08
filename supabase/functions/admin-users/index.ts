@@ -180,8 +180,8 @@ Deno.serve(async (req) => {
     .select("id, school_id, role, is_active")
     .eq("id", authData.user.id)
     .single();
-  if (!caller || !caller.school_id || (caller.role !== "admin" && caller.role !== "developer") || !caller.is_active) {
-    return json(req, { error: "FORBIDDEN" }, 403);
+  if (!caller || !caller.school_id || caller.role !== "developer" || !caller.is_active) {
+    return json(req, { error: "FORBIDDEN", message: "Управление сотрудниками доступно только разработчику" }, 403);
   }
 
   let body: Record<string, unknown>;

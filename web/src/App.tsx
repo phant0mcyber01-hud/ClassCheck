@@ -131,17 +131,22 @@ function AppShell() {
     setMobileMenuOpen(false);
   }, [location.pathname]);
 
-  // При входе новым пользователем (или смене аккаунта Учитель <-> Завуч) всегда перенаправляем на стартовый экран его роли
+  // При входе новым пользователем (или смене аккаунта) перенаправляем на стартовый экран его роли
   useEffect(() => {
     if (loading) return;
     const nextId = profile?.id ?? null;
     if (nextId && prevUserIdRef.current !== nextId) {
-      const targetIsAdmin = profile!.role === "admin" || profile!.role === "developer";
+      const targetHome =
+        profile!.role === "developer"
+          ? "/presence"
+          : profile!.role === "admin"
+            ? "/timesheet"
+            : "/checkin";
       const onTeacherOnlyRoute = TEACHER_ROUTES.has(location.pathname);
-      if (prevUserIdRef.current === null && targetIsAdmin && onTeacherOnlyRoute) {
-        navigate("/presence", { replace: true });
+      if (prevUserIdRef.current === null && profile!.role !== "teacher" && onTeacherOnlyRoute) {
+        navigate(targetHome, { replace: true });
       } else if (prevUserIdRef.current !== null) {
-        navigate(targetIsAdmin ? "/presence" : "/checkin", { replace: true });
+        navigate(targetHome, { replace: true });
       }
     }
     prevUserIdRef.current = nextId;
@@ -193,23 +198,26 @@ function AppShell() {
   }
 
   const isDev = profile.role === "developer";
-  const isAdmin = profile.role === "admin" || isDev;
-  const defaultRoute = isAdmin ? "/presence" : "/checkin";
+  const isReportsAdmin = profile.role === "admin";
+  const isAdminShell = isDev || isReportsAdmin;
+  const defaultRoute = isDev ? "/presence" : isReportsAdmin ? "/timesheet" : "/checkin";
 
-  // Учителя работают в мобильной оболочке ClassGate; Завуч/Админ всегда остаётся в панели администратора
-  const useTeacherShell = !isAdmin;
+  // Учителя работают в мобильной оболочке; Завуч (только отчёты) и Разработчик (полный доступ) — в верхней панели
+  const useTeacherShell = !isAdminShell;
   const showTeacherBottomBar = useTeacherShell && TEACHER_BOTTOM_BAR_ROUTES.has(location.pathname);
-  const isNarrowSubViewInAdmin = isAdmin && TEACHER_ROUTES.has(location.pathname);
+  const isNarrowSubViewInAdmin = isAdminShell && TEACHER_ROUTES.has(location.pathname);
 
-  const adminNav = [
-    { to: "/presence", label: "Сегодня" },
-    { to: "/timesheet", label: "Отчёты" },
-    { to: "/journal", label: "Журнал" },
-    { to: "/staff", label: "Учителя" },
-    { to: "/settings", label: "Настройки" },
-    { to: "/checkin", label: "Отметиться" },
-    ...(isDev ? [{ to: "/dev", label: "Консоль" }] : []),
-  ];
+  const adminNav = isDev
+    ? [
+        { to: "/presence", label: "Сегодня" },
+        { to: "/timesheet", label: "Отчёты" },
+        { to: "/journal", label: "Журнал" },
+        { to: "/staff", label: "Учителя" },
+        { to: "/settings", label: "Настройки" },
+        { to: "/checkin", label: "Отметиться" },
+        { to: "/dev", label: "Консоль" },
+      ]
+    : [{ to: "/timesheet", label: "Отчёты" }];
 
   const routesNode = (
     <Suspense
@@ -221,27 +229,32 @@ function AppShell() {
       }
     >
       <Routes>
-        {isAdmin && (
+        {isDev && (
           <>
             <Route path="/presence" element={<PresencePage />} />
             <Route path="/timesheet" element={<TimesheetPage />} />
             <Route path="/journal" element={<JournalPage />} />
             <Route path="/staff" element={<StaffPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-          </>
-        )}
-        {isDev && (
-          <>
             <Route path="/dev" element={<DeveloperPage />} />
             <Route path="/demo" element={<DesignShowcasePage />} />
+            <Route path="/checkin" element={<CheckInPage />} />
+            <Route path="/me" element={<MyHistoryPage />} />
+            <Route path="/late-reason" element={<LateReasonPage />} />
+            <Route path="/absence" element={<AbsenceNoticePage />} />
+            <Route path="/apps" element={<AppsPage />} />
           </>
         )}
-        <Route path="/checkin" element={<CheckInPage />} />
-        <Route path="/me" element={<MyHistoryPage />} />
+        {isReportsAdmin && <Route path="/timesheet" element={<TimesheetPage />} />}
+        {!isAdminShell && (
+          <>
+            <Route path="/checkin" element={<CheckInPage />} />
+            <Route path="/me" element={<MyHistoryPage />} />
+            <Route path="/late-reason" element={<LateReasonPage />} />
+            <Route path="/absence" element={<AbsenceNoticePage />} />
+          </>
+        )}
         <Route path="/profile" element={<ProfilePage theme={theme} onToggleTheme={toggleTheme} />} />
-        <Route path="/late-reason" element={<LateReasonPage />} />
-        <Route path="/absence" element={<AbsenceNoticePage />} />
-        <Route path="/apps" element={<AppsPage />} />
         <Route path="*" element={<Navigate to={defaultRoute} replace />} />
       </Routes>
     </Suspense>
@@ -293,7 +306,7 @@ function AppShell() {
     <div className="cg-admin-shell">
       <div className="mx-auto flex max-w-[1280px] flex-col px-4 pb-12 pt-5 sm:px-6 lg:px-8">
         <header className="no-print flex flex-nowrap items-center justify-between gap-2 md:flex-wrap md:gap-4">
-          <NavLink to="/presence" className="flex min-w-0 items-center gap-2.5 no-underline">
+          <NavLink to={defaultRoute} className="flex min-w-0 items-center gap-2.5 no-underline">
             <ClassGateLogo size={40} />
             <div className="flex min-w-0 flex-col">
               <span className="truncate text-[19px] font-bold leading-tight text-white sm:text-[20px]">Я Здесь</span>

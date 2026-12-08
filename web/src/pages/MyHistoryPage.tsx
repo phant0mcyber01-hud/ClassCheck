@@ -166,7 +166,7 @@ export default function MyHistoryPage() {
   const pendingCount = requests.filter((r) => r.status === "pending").length;
 
   return (
-    <div className="flex min-h-full flex-col px-5 pb-32 pt-6">
+    <div className="cg-teacher-sub-bg cg-safe-pt flex min-h-[100dvh] flex-col px-5 pb-32">
       {/* Header on Blue Gradient (08-history) */}
       <div className="flex items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
@@ -187,7 +187,7 @@ export default function MyHistoryPage() {
             История
           </h1>
         </div>
-        <span className="inline-flex h-9 shrink-0 items-center rounded-full bg-white/18 px-3.5 text-[14px] font-semibold text-white">
+        <span className="inline-flex h-9 shrink-0 items-center rounded-full bg-white/20 px-3.5 text-[14px] font-semibold text-white">
           {presentDays > 0 ? `${onTimeDays} из ${presentDays} вовремя` : "Нет отметок"}
         </span>
       </div>

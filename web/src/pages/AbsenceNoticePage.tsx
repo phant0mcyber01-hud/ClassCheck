@@ -67,7 +67,7 @@ export default function AbsenceNoticePage() {
       : "rounded-[14px] border border-[#DDE1E8] bg-white text-[#111318] hover:bg-[#F8F9FB] dark:border-slate-700 dark:bg-slate-900 dark:text-white";
 
   return (
-    <div className="flex min-h-full flex-col bg-white px-5 pb-8 pt-6 dark:bg-[#070d1c]">
+    <div className="cg-safe-pt flex min-h-[100dvh] flex-col bg-white px-5 pb-8 dark:bg-[#070d1c]">
       <div className="flex items-center gap-3">
         <button
           type="button"
