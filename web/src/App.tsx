@@ -162,7 +162,7 @@ function AppShell() {
         <div className="flex flex-col items-center gap-3 text-white">
           <ClassGateLogo size={52} />
           <span className="h-7 w-7 animate-spin rounded-full border-2 border-white border-t-transparent" />
-          <span className="text-sm font-medium text-[#DCE5FF]">Загрузка ClassGate…</span>
+          <span className="text-sm font-medium text-[#DCE5FF]">Загрузка «Я Здесь»…</span>
         </div>
       </div>
     );
@@ -296,7 +296,7 @@ function AppShell() {
           <NavLink to="/presence" className="flex min-w-0 items-center gap-2.5 no-underline">
             <ClassGateLogo size={40} />
             <div className="flex min-w-0 flex-col">
-              <span className="truncate text-[19px] font-bold leading-tight text-white sm:text-[20px]">ClassGate</span>
+              <span className="truncate text-[19px] font-bold leading-tight text-white sm:text-[20px]">Я Здесь</span>
               <span className="max-w-[155px] truncate text-[12px] text-[#DCE5FF] sm:max-w-[200px]">{school.name}</span>
             </div>
           </NavLink>

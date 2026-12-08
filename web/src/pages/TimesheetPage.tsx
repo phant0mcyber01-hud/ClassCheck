@@ -378,7 +378,7 @@ export default function TimesheetPage() {
     try {
       const { default: ExcelJS } = await import("exceljs");
       const wb = new ExcelJS.Workbook();
-      wb.creator = "ClassGate";
+      wb.creator = "Я Здесь";
 
       const ws = wb.addWorksheet("Сводный отчёт");
       ws.addRow([sanitizeSpreadsheetCell(`${s.name} — Отчёт посещаемости (${from} — ${to})`)]);
@@ -437,7 +437,7 @@ export default function TimesheetPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `classgate_report_${from}_${to}.xlsx`;
+      a.download = `ya_zdes_report_${from}_${to}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
     } finally {

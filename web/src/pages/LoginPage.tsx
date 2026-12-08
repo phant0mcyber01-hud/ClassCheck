@@ -92,7 +92,7 @@ export default function LoginPage({
       <div className="mb-6 flex flex-col items-center text-center text-white">
         <div className="mb-3 flex items-center gap-3">
           <ClassGateLogo size={46} />
-          <span className="text-[28px] font-bold tracking-tight">ClassGate</span>
+          <span className="text-[28px] font-bold tracking-tight">Я Здесь</span>
         </div>
         <p className="m-0 text-[15px] text-[#DCE5FF]">Учёт посещаемости учителей школы</p>
       </div>
