@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
-import type { Profile, School } from "./types";
+import type { Profile, School, SchoolBranch } from "./types";
 
 interface AuthState {
   loading: boolean;
   session: Session | null;
   profile: Profile | null;
   school: School | null;
+  branches: SchoolBranch[];
   reloadSchool: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -19,11 +20,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [school, setSchool] = useState<School | null>(null);
+  const [branches, setBranches] = useState<SchoolBranch[]>([]);
+
+  const loadBranches = useCallback(async (sid: string | null) => {
+    if (!sid) {
+      setBranches([]);
+      return;
+    }
+    const { data } = await supabase
+      .from("school_branches")
+      .select("*")
+      .eq("school_id", sid)
+      .order("created_at", { ascending: true });
+    setBranches((data ?? []) as SchoolBranch[]);
+  }, []);
 
   const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) {
       setProfile(null);
       setSchool(null);
+      setBranches([]);
       setLoading(false);
       return;
     }
@@ -45,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(profileFields);
         if (resolvedSchool) {
           setSchool(resolvedSchool);
+          await loadBranches(resolvedSchool.id);
         } else if (profileFields.school_id) {
           const { data: sc } = await supabase
             .from("schools")
@@ -52,20 +69,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .eq("id", profileFields.school_id)
             .maybeSingle();
           setSchool(sc as School | null);
+          await loadBranches(profileFields.school_id);
         } else {
           setSchool(null);
+          setBranches([]);
         }
       } else {
         setProfile(null);
         setSchool(null);
+        setBranches([]);
       }
     } catch {
       setProfile(null);
       setSchool(null);
+      setBranches([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadBranches]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -86,9 +107,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const reloadSchool = useCallback(async () => {
     if (!schoolId) return;
-    const { data } = await supabase.from("schools").select("*").eq("id", schoolId).maybeSingle();
+    const [{ data }, _] = await Promise.all([
+      supabase.from("schools").select("*").eq("id", schoolId).maybeSingle(),
+      loadBranches(schoolId),
+    ]);
     setSchool(data as School | null);
-  }, [schoolId]);
+  }, [schoolId, loadBranches]);
 
   const signOut = useCallback(async () => {
     try {
@@ -105,10 +129,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       profile,
       school,
+      branches,
       reloadSchool,
       signOut,
     }),
-    [loading, session, profile, school, reloadSchool, signOut],
+    [loading, session, profile, school, branches, reloadSchool, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

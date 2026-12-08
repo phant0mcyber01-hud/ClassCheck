@@ -1,4 +1,4 @@
-import type { School } from "./types";
+import type { School, SchoolBranch } from "./types";
 
 export type LatLng = [number, number];
 
@@ -149,4 +149,59 @@ export function evaluateGeofence(
     distanceMeters: dist,
     mode: "circle",
   };
+}
+
+/** Проверяет попадание в геозону основного корпуса ИЛИ любого активного филиала школы */
+export function evaluateMultiGeofence(
+  lat: number,
+  lng: number,
+  school: Pick<School, "name" | "latitude" | "longitude" | "radius_meters" | "geofence_polygon">,
+  branches: Pick<SchoolBranch, "id" | "name" | "latitude" | "longitude" | "radius_meters" | "geofence_polygon" | "is_active">[] = [],
+): {
+  inZone: boolean;
+  distanceMeters: number;
+  mode: "polygon" | "circle";
+  branchId: string | null;
+  locationName: string;
+  radiusMeters: number;
+} {
+  const main = evaluateGeofence(lat, lng, school);
+  if (main.inZone) {
+    return {
+      ...main,
+      branchId: null,
+      locationName: school.name,
+      radiusMeters: school.radius_meters,
+    };
+  }
+
+  let best = {
+    ...main,
+    branchId: null as string | null,
+    locationName: school.name,
+    radiusMeters: school.radius_meters,
+  };
+
+  for (const b of branches) {
+    if (!b.is_active) continue;
+    const res = evaluateGeofence(lat, lng, b);
+    if (res.inZone) {
+      return {
+        ...res,
+        branchId: b.id,
+        locationName: b.name,
+        radiusMeters: b.radius_meters,
+      };
+    }
+    if (res.distanceMeters < best.distanceMeters) {
+      best = {
+        ...res,
+        branchId: b.id,
+        locationName: b.name,
+        radiusMeters: b.radius_meters,
+      };
+    }
+  }
+
+  return best;
 }

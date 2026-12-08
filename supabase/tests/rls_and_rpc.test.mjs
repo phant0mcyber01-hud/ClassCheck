@@ -50,6 +50,10 @@ const migration11 = fs.readFileSync(
   path.resolve(__dirname, "../migrations/20261208000001_developer_full_admin_roles.sql"),
   "utf8",
 );
+const migration12 = fs.readFileSync(
+  path.resolve(__dirname, "../migrations/20261208000002_school_branches.sql"),
+  "utf8",
+);
 
 const ADMIN_1 = "11111111-1111-1111-1111-111111111111";
 const TEACHER_1 = "22222222-2222-2222-2222-222222222222";
@@ -86,6 +90,7 @@ async function createDb() {
   await db.exec(migration9);
   await db.exec(migration10);
   await db.exec(migration11);
+  await db.exec(migration12);
 
   await db.exec(`
     insert into auth.users values ('${ADMIN_1}'), ('${TEACHER_1}'), ('${TEACHER_OTHER}'), ('${DEV_1}'), ('${DEV_2}');
@@ -746,5 +751,49 @@ test("разделение прав: завуч (admin) видит только 
   await assert.rejects(
     as(ADMIN_1, `select * from admin_create_log('${TEACHER_1}', 'check_in', '2026-12-08 08:00', 'Тест')`),
     /FORBIDDEN/,
+  );
+});
+
+test("филиалы школы (school_branches): RLS, управление только разработчиком и отметка на территории филиала", async () => {
+  const { as } = await createDb();
+
+  // Учитель и завуч НЕ могут добавлять филиалы
+  await assert.rejects(
+    as(TEACHER_1, `insert into school_branches (school_id, name, latitude, longitude, radius_meters) values ('${SCHOOL_1}', 'Филиал 2', 55.8000, 37.7000, 120)`),
+    /row-level security/,
+  );
+  await assert.rejects(
+    as(ADMIN_1, `insert into school_branches (school_id, name, latitude, longitude, radius_meters) values ('${SCHOOL_1}', 'Филиал 2', 55.8000, 37.7000, 120)`),
+    /row-level security/,
+  );
+
+  // Разработчик добавляет филиал в 8 км от основного корпуса
+  const br = await as(
+    DEV_1,
+    `insert into school_branches (school_id, name, address, latitude, longitude, radius_meters)
+     values ('${SCHOOL_1}', 'Филиал №2 (Север)', 'ул. Северная, 10', 55.8000, 37.7000, 120)
+     returning id, name`,
+  );
+  const branchId = br.rows[0].id;
+  assert.equal(br.rows[0].name, "Филиал №2 (Север)");
+
+  // Учитель своей школы видит филиал, а учитель чужой школы — нет
+  const t1Branches = await as(TEACHER_1, "select id from school_branches");
+  assert.equal(t1Branches.rows.length, 1);
+  const otherBranches = await as(TEACHER_OTHER, "select id from school_branches");
+  assert.equal(otherBranches.rows.length, 0);
+
+  // Учитель отмечается на территории филиала — успех и branch_id сохраняется в attendance_logs!
+  const log = await as(
+    TEACHER_1,
+    "select event_type, branch_id from register_attendance('check_in', 55.8002, 37.7002, false)",
+  );
+  assert.equal(log.rows[0].event_type, "check_in");
+  assert.equal(log.rows[0].branch_id, branchId);
+
+  // Вне и основного корпуса, и филиала — OUT_OF_ZONE
+  await assert.rejects(
+    as(TEACHER_1, "select * from register_attendance('check_out', 55.9000, 37.9000, false)"),
+    /OUT_OF_ZONE:\d+/,
   );
 });

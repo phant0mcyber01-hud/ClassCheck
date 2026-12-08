@@ -19,6 +19,19 @@ export interface School {
   timezone: string;
 }
 
+export interface SchoolBranch {
+  id: string;
+  school_id: string;
+  name: string;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+  radius_meters: number;
+  geofence_polygon?: [number, number][] | null;
+  is_active: boolean;
+  created_at: string;
+}
+
 export interface AttendanceRequest {
   id: string;
   user_id: string;
@@ -54,6 +67,7 @@ export interface AttendanceLog {
   client_lat: number | null;
   client_lng: number | null;
   distance_to_school: number | null;
+  branch_id?: string | null;
   is_manual: boolean;
   is_annulled: boolean;
   biometric_verified?: boolean;

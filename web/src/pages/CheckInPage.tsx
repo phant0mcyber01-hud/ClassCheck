@@ -24,7 +24,7 @@ import {
   registerFaceProfile,
   verifyFaceAndCheckIn,
 } from "../faceAuth";
-import { evaluateGeofence, isValidPolygon } from "../geo";
+import { evaluateMultiGeofence } from "../geo";
 import { supabase } from "../supabase";
 import { detectPlatform, logTelemetry } from "../telemetry";
 import type { EventType, FaceProfile } from "../types";
@@ -53,6 +53,7 @@ interface SuccessOverlay {
   lateMinutes: number;
   earlyMinutes: number;
   distanceMeters: number;
+  locationName: string;
   targetDate: string;
 }
 
@@ -190,7 +191,7 @@ function translateRpcError(msg: string): string {
 }
 
 export default function CheckInPage() {
-  const { profile, school } = useAuth();
+  const { profile, school, branches } = useAuth();
   const p = profile!;
   const s = school!;
   const tz = s.timezone;
@@ -203,7 +204,14 @@ export default function CheckInPage() {
 
   const [locating, setLocating] = useState(false);
   const [fix, setFix] = useState<GpsFix | null>(null);
-  const [distance, setDistance] = useState<number | null>(null);
+  const [geoState, setGeoState] = useState<{
+    inZone: boolean;
+    distanceMeters: number;
+    mode: "polygon" | "circle";
+    branchId: string | null;
+    locationName: string;
+    radiusMeters: number;
+  } | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
 
   const [faceProfile, setFaceProfile] = useState<FaceProfile | null>(null);
@@ -266,31 +274,32 @@ export default function CheckInPage() {
     setLocationError(null);
     try {
       const measured = await measureBestGps();
-      const geo = evaluateGeofence(measured.lat, measured.lng, s);
+      const geo = evaluateMultiGeofence(measured.lat, measured.lng, s, branches);
       setFix(measured);
-      setDistance(geo.distanceMeters);
+      setGeoState(geo);
       void logTelemetry({
         level: "info",
         eventName: "gps.fix",
-        message: `GPS: дистанция ${Math.round(geo.distanceMeters)} м (±${Math.round(measured.accuracy)} м)`,
+        message: `GPS: ${geo.locationName}, дистанция ${Math.round(geo.distanceMeters)} м (±${Math.round(measured.accuracy)} м)`,
         route: "/checkin",
         metadata: {
           distance_m: Math.round(geo.distanceMeters),
           accuracy_m: Math.round(measured.accuracy),
           in_zone: geo.inZone,
           zone_mode: geo.mode,
+          branch_id: geo.branchId,
         },
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setFix(null);
-      setDistance(null);
+      setGeoState(null);
       setLocationError(msg);
       void logTelemetry({ level: "warn", eventName: "gps.error", message: msg, route: "/checkin" });
     } finally {
       setLocating(false);
     }
-  }, [s]);
+  }, [s, branches]);
 
   const loadFaceProfile = useCallback(async () => {
     setLoadingFace(true);
@@ -310,9 +319,12 @@ export default function CheckInPage() {
     void loadFaceProfile();
   }, [loadToday, refreshLocation, loadFaceProfile]);
 
-  const hasPolygon = isValidPolygon(s.geofence_polygon);
-  const inZone = distance !== null && (hasPolygon ? distance <= 0 : distance <= s.radius_meters);
-  const outOfZone = !locating && (locationError !== null || (distance !== null && !inZone));
+  const distance = geoState?.distanceMeters ?? null;
+  const hasPolygon = geoState ? geoState.mode === "polygon" : Boolean(s.geofence_polygon);
+  const inZone = geoState?.inZone ?? false;
+  const activeLocationName = geoState?.locationName ?? s.name;
+  const activeRadius = geoState?.radiusMeters ?? s.radius_meters;
+  const outOfZone = !locating && (locationError !== null || (geoState !== null && !inZone));
   const isInside = today?.last_event === "check_in";
   const isFinished = today?.last_event === "check_out";
   const startMins = parseHhMmToMinutes(s.work_start_time);
@@ -357,9 +369,9 @@ export default function CheckInPage() {
     }
 
     const freshFix = await measureBestGps();
-    const geo = evaluateGeofence(freshFix.lat, freshFix.lng, s);
+    const geo = evaluateMultiGeofence(freshFix.lat, freshFix.lng, s, branches);
     setFix(freshFix);
-    setDistance(geo.distanceMeters);
+    setGeoState(geo);
 
     if (!geo.inZone) {
       throw new Error(`Вы вне территории школы (${Math.round(geo.distanceMeters)} м)`);
@@ -390,6 +402,7 @@ export default function CheckInPage() {
         lateMinutes: diff > 0 ? diff : 0,
         earlyMinutes: diff <= 0 ? Math.abs(diff) : 0,
         distanceMeters: Math.round(geo.distanceMeters),
+        locationName: geo.locationName,
         targetDate: todayInTz(tz),
       });
 
@@ -459,7 +472,7 @@ export default function CheckInPage() {
           <div className="flex items-center justify-between py-2.5 text-[15px]">
             <span className="text-[#5A606C] dark:text-slate-400">Место</span>
             <span className="font-semibold text-[#111318] dark:text-white">
-              {s.name} ({successView.distanceMeters} м)
+              {successView.locationName} ({successView.distanceMeters} м)
             </span>
           </div>
           <div className="flex items-center justify-between py-2.5 text-[15px]">
@@ -657,8 +670,12 @@ export default function CheckInPage() {
         )}
 
         {/* Bottom-right zone label */}
-        <span className="absolute bottom-2 right-2.5 rounded-[6px] bg-white/80 px-1.5 py-0.5 text-[12px] font-semibold text-[#2D5BEF]">
-          {hasPolygon ? "Зона школы · контур" : `Зона школы · ${s.radius_meters} м`}
+        <span className="absolute bottom-2 right-2.5 max-w-[165px] truncate rounded-[6px] bg-white/85 px-1.5 py-0.5 text-[12px] font-semibold text-[#2D5BEF]">
+          {geoState?.branchId
+            ? `${activeLocationName} · ${hasPolygon ? "контур" : `${activeRadius} м`}`
+            : hasPolygon
+              ? "Зона школы · контур"
+              : `Зона школы · ${activeRadius} м`}
         </span>
       </div>
 
@@ -693,7 +710,7 @@ export default function CheckInPage() {
           ) : (
             <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white/20 px-4 text-[15px] font-medium text-white">
               <span className="h-2.5 w-2.5 rounded-full bg-[#7CF0A8] shadow-[0_0_0_4px_rgba(124,240,168,0.25)]" />
-              Вы в школе
+              {geoState?.branchId ? `Вы в филиале · ${activeLocationName}` : "Вы в школе"}
             </span>
           )}
         </div>

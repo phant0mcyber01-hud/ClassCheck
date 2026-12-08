@@ -4,6 +4,7 @@ import {
   createRegularPolygon,
   distanceToPolygonMeters,
   evaluateGeofence,
+  evaluateMultiGeofence,
   isPointInPolygon,
   isValidPolygon,
   polygonAreaSqMeters,
@@ -63,4 +64,50 @@ test("evaluateGeofence переключается между полигоном 
   assert.equal(circleEval.mode, "circle");
   assert.equal(circleEval.inZone, true);
   assert.ok(circleEval.distanceMeters < 0.1);
+});
+
+test("evaluateMultiGeofence определяет основной корпус, активный филиал и ближайшую точку", () => {
+  const school = {
+    name: "Основной корпус",
+    latitude: 41.3111,
+    longitude: 69.2797,
+    radius_meters: 100,
+    geofence_polygon: null,
+  };
+  const branches = [
+    {
+      id: "b-active",
+      name: "Филиал №2 (Юнусабад)",
+      latitude: 41.365,
+      longitude: 69.29,
+      radius_meters: 150,
+      geofence_polygon: null,
+      is_active: true,
+    },
+    {
+      id: "b-inactive",
+      name: "Закрытый филиал",
+      latitude: 41.25,
+      longitude: 69.2,
+      radius_meters: 150,
+      geofence_polygon: null,
+      is_active: false,
+    },
+  ];
+
+  // Внутри активного филиала
+  const inBranch = evaluateMultiGeofence(41.3651, 69.2901, school, branches);
+  assert.equal(inBranch.inZone, true);
+  assert.equal(inBranch.branchId, "b-active");
+  assert.equal(inBranch.locationName, "Филиал №2 (Юнусабад)");
+
+  // Неактивный филиал игнорируется
+  const inInactive = evaluateMultiGeofence(41.25, 69.2, school, branches);
+  assert.equal(inInactive.inZone, false);
+  assert.equal(inInactive.branchId, null);
+
+  // Снаружи всех — возвращается ближайший корпус
+  const nearBranch = evaluateMultiGeofence(41.368, 69.29, school, branches);
+  assert.equal(nearBranch.inZone, false);
+  assert.equal(nearBranch.branchId, "b-active");
 });
