@@ -486,24 +486,24 @@ export default function TimesheetPage() {
             ))}
           </div>
 
-          {/* Period prev / next */}
-          <div className="flex items-center gap-1 rounded-full bg-white/15 p-1 text-white">
+          {/* Period prev / next (high contrast on both blue gradient & wrapped white mobile) */}
+          <div className="flex items-center gap-1 rounded-full bg-white p-1 text-[#111318] shadow-sm dark:bg-slate-800 dark:text-white">
             <button
               type="button"
               onClick={() => shiftPeriod(-1)}
               aria-label="Предыдущий период"
-              className="sm flex h-9 w-9 items-center justify-center rounded-full border-0 bg-transparent p-0 text-white hover:bg-white/20"
+              className="sm flex h-9 w-9 items-center justify-center rounded-full border-0 bg-transparent p-0 text-[#111318] hover:bg-[#F1F2F5] dark:text-white dark:hover:bg-slate-700"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="px-2 text-[14px] font-semibold whitespace-nowrap">
+            <span className="whitespace-nowrap px-2 text-[14px] font-semibold">
               {formatRangeLabel(period, from, to)}
             </span>
             <button
               type="button"
               onClick={() => shiftPeriod(1)}
               aria-label="Следующий период"
-              className="sm flex h-9 w-9 items-center justify-center rounded-full border-0 bg-transparent p-0 text-white hover:bg-white/20"
+              className="sm flex h-9 w-9 items-center justify-center rounded-full border-0 bg-transparent p-0 text-[#111318] hover:bg-[#F1F2F5] dark:text-white dark:hover:bg-slate-700"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -513,7 +513,7 @@ export default function TimesheetPage() {
             type="button"
             disabled={loading || exporting}
             onClick={() => void exportXlsx()}
-            className="h-11 rounded-[14px] border-0 bg-white px-4 text-[14px] font-semibold text-[#111318] shadow-sm hover:bg-[#F5F7FB]"
+            className="h-11 rounded-[14px] border border-[#EEF0F4] bg-white px-4 text-[14px] font-semibold text-[#111318] shadow-sm hover:bg-[#F5F7FB] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           >
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4 text-[#1F9D5B]" />}
             Скачать Excel
@@ -521,9 +521,9 @@ export default function TimesheetPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-11 rounded-[14px] border border-white/30 bg-white/15 px-3.5 text-[14px] font-semibold text-white hover:bg-white/25"
+            className="h-11 rounded-[14px] border border-[#EEF0F4] bg-white px-3.5 text-[14px] font-semibold text-[#111318] shadow-sm hover:bg-[#F5F7FB] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4 text-[#2D5BEF]" />
             PDF
           </button>
         </div>

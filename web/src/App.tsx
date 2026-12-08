@@ -257,7 +257,7 @@ function AppShell() {
           {showTeacherBottomBar && (
             <nav
               aria-label="Меню"
-              className="fixed bottom-4 left-1/2 z-40 grid h-[76px] w-[calc(100%-32px)] max-w-[388px] -translate-x-1/2 grid-cols-3 gap-1.5 rounded-[26px] bg-white p-2 shadow-[0_8px_30px_rgba(17,19,24,0.14)] dark:border dark:border-slate-800 dark:bg-[#0e172c]"
+              className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] left-1/2 z-40 grid h-[76px] w-[calc(100%-32px)] max-w-[388px] -translate-x-1/2 grid-cols-3 gap-1.5 rounded-[26px] bg-white p-2 shadow-[0_8px_30px_rgba(17,19,24,0.14)] dark:border dark:border-slate-800 dark:bg-[#0e172c]"
             >
               {[
                 { to: "/checkin", label: "Главная", icon: <Home className="h-[22px] w-[22px]" /> },
@@ -292,12 +292,12 @@ function AppShell() {
   return (
     <div className="cg-admin-shell">
       <div className="mx-auto flex max-w-[1280px] flex-col px-4 pb-12 pt-5 sm:px-6 lg:px-8">
-        <header className="no-print flex flex-wrap items-center gap-3 sm:gap-4">
-          <NavLink to="/presence" className="flex items-center gap-2.5 no-underline">
+        <header className="no-print flex flex-nowrap items-center justify-between gap-2 md:flex-wrap md:gap-4">
+          <NavLink to="/presence" className="flex min-w-0 items-center gap-2.5 no-underline">
             <ClassGateLogo size={40} />
-            <div className="flex flex-col">
-              <span className="text-[20px] font-bold leading-tight text-white">ClassGate</span>
-              <span className="max-w-[180px] truncate text-[12px] text-[#DCE5FF]">{school.name}</span>
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate text-[19px] font-bold leading-tight text-white sm:text-[20px]">ClassGate</span>
+              <span className="max-w-[155px] truncate text-[12px] text-[#DCE5FF] sm:max-w-[200px]">{school.name}</span>
             </div>
           </NavLink>
 
@@ -382,7 +382,7 @@ function AppShell() {
                 exit={{ x: "100%" }}
                 transition={{ type: "spring", stiffness: 360, damping: 34 }}
                 onClick={(e) => e.stopPropagation()}
-                className="flex h-full w-72 max-w-[85vw] flex-col bg-white p-5 shadow-2xl dark:bg-[#0e172c]"
+                className="flex h-full w-72 max-w-[85vw] flex-col bg-white px-5 pb-[calc(env(safe-area-inset-bottom,0px)+20px)] pt-[calc(env(safe-area-inset-top,0px)+20px)] shadow-2xl dark:bg-[#0e172c]"
               >
                 <div className="mb-4 flex items-center justify-between">
                   <span className="text-[16px] font-bold text-[#111318] dark:text-white">Разделы</span>

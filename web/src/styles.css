@@ -258,21 +258,23 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* ClassGate Blue-to-White Top Gradient Shells */
+  /* ClassGate Blue-to-White Top Gradient Shells (with iOS/Android safe-area support) */
   .cg-admin-shell {
     min-height: 100vh;
     min-height: 100dvh;
-    background: linear-gradient(180deg, #2a57ec 0px, #3d6ef5 180px, #9db6fa 250px, #eaf0fe 305px, #ffffff 360px);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: linear-gradient(180deg, #2a57ec 0px, #3d6ef5 240px, #9db6fa 320px, #eaf0fe 380px, #ffffff 440px);
   }
 
   .dark .cg-admin-shell {
-    background: linear-gradient(180deg, #1b389d 0px, #162c7c 170px, #111f4d 250px, #0b142c 310px, #070d1c 370px);
+    background: linear-gradient(180deg, #1b389d 0px, #162c7c 230px, #111f4d 320px, #0b142c 380px, #070d1c 440px);
   }
 
   .cg-teacher-bg {
     min-height: 100vh;
     min-height: 100dvh;
-    background: #ffffff;
+    background: #2a57ec;
   }
 
   @media (min-width: 520px) {
@@ -289,12 +291,21 @@
     width: 100%;
     min-height: 100vh;
     min-height: 100dvh;
-    background: linear-gradient(180deg, #2a57ec 0px, #3d6ef5 170px, #6c91f8 250px, #afc3fb 320px, #e6edfe 375px, #ffffff 425px);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: linear-gradient(180deg, #2a57ec 0px, #3d6ef5 215px, #6c91f8 300px, #afc3fb 370px, #e6edfe 425px, #ffffff 475px);
     position: relative;
   }
 
   .dark .cg-teacher-frame {
-    background: linear-gradient(180deg, #1e42bd 0px, #1a379f 160px, #132568 250px, #0d193d 330px, #070d1c 410px);
+    background: linear-gradient(180deg, #1e42bd 0px, #1a379f 205px, #132568 300px, #0d193d 380px, #070d1c 460px);
+  }
+
+  @media (display-mode: standalone) {
+    .cg-admin-shell,
+    .cg-teacher-frame {
+      padding-top: max(env(safe-area-inset-top, 0px), 48px);
+    }
   }
 
   @media (min-width: 520px) {

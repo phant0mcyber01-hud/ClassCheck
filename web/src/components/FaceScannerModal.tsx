@@ -199,7 +199,7 @@ export function FaceScannerModal({
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex h-full w-full max-w-[420px] flex-col overflow-y-auto bg-gradient-to-b from-[#2A57EC] via-[#3D6EF5] via-[22%] to-white px-5 pb-6 pt-5 sm:h-auto sm:max-h-[92dvh] sm:rounded-[38px] sm:shadow-[0_24px_70px_rgba(16,24,48,0.22)] dark:from-[#1E42BD] dark:via-[#183391] dark:to-[#070d1c]"
+        className="flex h-full w-full max-w-[420px] flex-col overflow-y-auto bg-gradient-to-b from-[#2A57EC] via-[#3D6EF5] via-[22%] to-white px-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-[calc(env(safe-area-inset-top,0px)+20px)] sm:h-auto sm:max-h-[92dvh] sm:rounded-[38px] sm:py-6 sm:shadow-[0_24px_70px_rgba(16,24,48,0.22)] dark:from-[#1E42BD] dark:via-[#183391] dark:to-[#070d1c]"
       >
         {/* Top Header */}
         <div className="flex items-center gap-3">

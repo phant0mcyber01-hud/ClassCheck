@@ -1,13 +1,13 @@
 {
-  "name": "Школьный Табель — ClassCheck",
-  "short_name": "Школьный Табель",
+  "name": "ClassGate — Школьный Табель",
+  "short_name": "ClassGate",
   "description": "Автоматизированная система учёта рабочего времени сотрудников школы",
-  "start_url": "./checkin",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f2547",
+  "background_color": "#2A57EC",
+  "theme_color": "#2A57EC",
   "icons": [
     {
       "src": "./icon-192.png",
