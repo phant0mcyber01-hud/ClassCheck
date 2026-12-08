@@ -1,5 +1,5 @@
-import { Component, Suspense, lazy, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarDays,
@@ -112,6 +112,8 @@ const TEACHER_BOTTOM_BAR_ROUTES = new Set(["/checkin", "/me", "/profile"]);
 function AppShell() {
   const { loading, session, profile, school, signOut } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const prevUserIdRef = useRef<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("classcheck-theme");
@@ -129,9 +131,30 @@ function AppShell() {
     setMobileMenuOpen(false);
   }, [location.pathname]);
 
+  // При входе новым пользователем (или смене аккаунта Учитель <-> Завуч) всегда перенаправляем на стартовый экран его роли
+  useEffect(() => {
+    if (loading) return;
+    const nextId = profile?.id ?? null;
+    if (nextId && prevUserIdRef.current !== nextId) {
+      const targetIsAdmin = profile!.role === "admin" || profile!.role === "developer";
+      const onTeacherOnlyRoute = TEACHER_ROUTES.has(location.pathname);
+      if (prevUserIdRef.current === null && targetIsAdmin && onTeacherOnlyRoute) {
+        navigate("/presence", { replace: true });
+      } else if (prevUserIdRef.current !== null) {
+        navigate(targetIsAdmin ? "/presence" : "/checkin", { replace: true });
+      }
+    }
+    prevUserIdRef.current = nextId;
+  }, [loading, profile, location.pathname, navigate]);
+
   useGlobalTelemetry(profile?.id);
 
   const toggleTheme = () => setTheme((t) => (t === "light" ? "dark" : "light"));
+
+  const handleSignOut = async () => {
+    navigate("/", { replace: true });
+    await signOut();
+  };
 
   if (loading) {
     return (
@@ -160,7 +183,7 @@ function AppShell() {
           <p className="muted m-0 text-sm">
             Учётная запись не привязана к школе или деактивирована. Обратитесь к администратору.
           </p>
-          <button onClick={signOut} className="secondary w-full">
+          <button onClick={() => void handleSignOut()} className="secondary w-full">
             <LogOut className="h-4 w-4" />
             Выйти
           </button>
@@ -173,8 +196,10 @@ function AppShell() {
   const isAdmin = profile.role === "admin" || isDev;
   const defaultRoute = isAdmin ? "/presence" : "/checkin";
 
-  const useTeacherShell = !isAdmin || TEACHER_ROUTES.has(location.pathname);
-  const showTeacherBottomBar = TEACHER_BOTTOM_BAR_ROUTES.has(location.pathname);
+  // Учителя работают в мобильной оболочке ClassGate; Завуч/Админ всегда остаётся в панели администратора
+  const useTeacherShell = !isAdmin;
+  const showTeacherBottomBar = useTeacherShell && TEACHER_BOTTOM_BAR_ROUTES.has(location.pathname);
+  const isNarrowSubViewInAdmin = isAdmin && TEACHER_ROUTES.has(location.pathname);
 
   const adminNav = [
     { to: "/presence", label: "Сегодня" },
@@ -322,7 +347,7 @@ function AppShell() {
 
             <button
               type="button"
-              onClick={signOut}
+              onClick={() => void handleSignOut()}
               title="Выйти"
               aria-label="Выйти из аккаунта"
               className="sm hidden h-10 w-10 items-center justify-center rounded-full border-white/25 bg-white/15 p-0 text-white hover:bg-white/25 sm:inline-flex"
@@ -390,7 +415,7 @@ function AppShell() {
                     );
                   })}
                 </nav>
-                <button type="button" onClick={signOut} className="secondary mt-4 w-full text-[#9B2C2C]">
+                <button type="button" onClick={() => void handleSignOut()} className="secondary mt-4 w-full text-[#9B2C2C]">
                   <LogOut className="h-4 w-4" />
                   Выйти
                 </button>
@@ -399,7 +424,9 @@ function AppShell() {
           )}
         </AnimatePresence>
 
-        <main className="mt-7">{routesNode}</main>
+        <main className={cn("mt-7", isNarrowSubViewInAdmin && "mx-auto w-full max-w-[460px]")}>
+          {routesNode}
+        </main>
       </div>
     </div>
   );

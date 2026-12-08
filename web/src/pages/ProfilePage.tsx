@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Camera,
   CheckCircle2,
@@ -46,6 +46,7 @@ export default function ProfilePage({
   onToggleTheme: () => void;
 }) {
   const { profile, school, signOut } = useAuth();
+  const navigate = useNavigate();
   const p = profile!;
   const s = school!;
   const isAdmin = p.role === "admin" || p.role === "developer";
@@ -255,7 +256,10 @@ export default function ProfilePage({
 
         <button
           type="button"
-          onClick={signOut}
+          onClick={() => {
+            navigate("/", { replace: true });
+            void signOut();
+          }}
           className="flex h-14 w-full items-center justify-between rounded-[16px] border-0 bg-transparent px-3.5 text-[15px] font-semibold text-[#9B2C2C] hover:bg-[#FDECEC] dark:text-rose-400 dark:hover:bg-rose-950/30"
         >
           <span className="flex items-center gap-3">
