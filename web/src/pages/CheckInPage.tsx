@@ -21,6 +21,7 @@ import { useAuth } from "../auth";
 import { FaceScannerModal, type FaceScanResult } from "../components/FaceScannerModal";
 import {
   fetchFaceProfileStatus,
+  preloadFaceModels,
   registerFaceProfile,
   verifyFaceAndCheckIn,
 } from "../faceAuth";
@@ -317,6 +318,7 @@ export default function CheckInPage() {
     void loadToday();
     void refreshLocation();
     void loadFaceProfile();
+    preloadFaceModels();
   }, [loadToday, refreshLocation, loadFaceProfile]);
 
   const distance = geoState?.distanceMeters ?? null;
@@ -871,7 +873,7 @@ export default function CheckInPage() {
           title={scannerTask.kind === "register" ? "Регистрация лица" : "Посмотрите в камеру"}
           subtitle={
             scannerTask.kind === "register"
-              ? "Сделаем 3 кадра и сохраним ваш эталон"
+              ? "Сделаем 2 быстрых кадра и сохраним ваш эталон"
               : "Держите телефон прямо перед лицом"
           }
           onCancel={() => setScannerTask(null)}

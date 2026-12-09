@@ -18,6 +18,7 @@ import { useAuth } from "../auth";
 import { FaceScannerModal, type FaceScanResult } from "../components/FaceScannerModal";
 import {
   fetchFaceProfileStatus,
+  preloadFaceModels,
   registerFaceProfile,
   resetUserFaceProfile,
   verifyFaceOnly,
@@ -72,6 +73,7 @@ export default function ProfilePage({
 
   useEffect(() => {
     void loadFace();
+    preloadFaceModels();
   }, [loadFace]);
 
   async function handleFaceCaptured(result: FaceScanResult) {

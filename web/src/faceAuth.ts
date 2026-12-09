@@ -6,6 +6,7 @@ type FaceApiModule = typeof import("@vladmandic/face-api");
 
 let faceApiPromise: Promise<FaceApiModule> | null = null;
 let modelsLoadedPromise: Promise<FaceApiModule> | null = null;
+let detectorOptionsCache: InstanceType<FaceApiModule["TinyFaceDetectorOptions"]> | null = null;
 
 function getModelsBaseUrl(): string {
   const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
@@ -25,23 +26,89 @@ export async function loadFaceModels(): Promise<FaceApiModule> {
         faceapi.nets.faceLandmark68TinyNet.loadFromUri(modelUrl),
         faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl),
       ]);
+
+      detectorOptionsCache = new faceapi.TinyFaceDetectorOptions({
+        inputSize: 224,
+        scoreThreshold: 0.45,
+      });
+
+      // Прогреваем WebGL-шейдеры на микро-холсте один раз, чтобы первый реальный кадр с камеры не зависал
+      try {
+        if (typeof document !== "undefined") {
+          const warmup = document.createElement("canvas");
+          warmup.width = 128;
+          warmup.height = 128;
+          const ctx = warmup.getContext("2d");
+          if (ctx) {
+            ctx.fillStyle = "#808080";
+            ctx.fillRect(0, 0, 128, 128);
+            await faceapi.detectSingleFace(warmup, detectorOptionsCache);
+          }
+        }
+      } catch {
+        // прогрев опционален
+      }
+
       return faceapi;
     })().catch((err) => {
       modelsLoadedPromise = null;
+      detectorOptionsCache = null;
       throw err;
     });
   }
   return modelsLoadedPromise;
 }
 
+/** Фоновый прогрев моделей распознавания без блокировки UI */
+export function preloadFaceModels(): void {
+  if (modelsLoadedPromise || typeof window === "undefined") return;
+  const start = () => {
+    void loadFaceModels().catch(() => {
+      // ошибки фоновой предзагрузки обработаются при открытии камеры
+    });
+  };
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof win.requestIdleCallback === "function") {
+    win.requestIdleCallback(start, { timeout: 2500 });
+  } else {
+    window.setTimeout(start, 700);
+  }
+}
+
+/** Снимает кадр видео на компактный 2D-canvas (до 320px) — исключает баги WebGL+HTMLVideoElement на iOS Safari */
+export function snapshotVideoToCanvas(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+  maxWidth = 320,
+): boolean {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh || video.readyState < 2) return false;
+  const scale = Math.min(1, maxWidth / Math.max(vw, vh));
+  const w = Math.max(64, Math.round(vw * scale));
+  const h = Math.max(64, Math.round(vh * scale));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext("2d", { willReadFrequently: false });
+  if (!ctx) return false;
+  ctx.drawImage(video, 0, 0, w, h);
+  return true;
+}
+
 export async function detectSingleFaceDescriptor(
   input: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement,
 ): Promise<{ descriptor: number[]; score: number } | null> {
   const faceapi = await loadFaceModels();
-  const options = new faceapi.TinyFaceDetectorOptions({
-    inputSize: 224,
-    scoreThreshold: 0.45,
-  });
+  const options =
+    detectorOptionsCache ??
+    new faceapi.TinyFaceDetectorOptions({
+      inputSize: 224,
+      scoreThreshold: 0.45,
+    });
   const result = await faceapi
     .detectSingleFace(input, options)
     .withFaceLandmarks(true)
@@ -86,7 +153,6 @@ export async function extractFaceDescriptorFromFile(file: File): Promise<number[
       el.src = url;
     });
 
-    // Масштабируем большие фото до макс. 900px, чтобы нейросеть отработала мгновенно на любом устройстве
     const maxDim = 900;
     const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
     const canvas = document.createElement("canvas");
