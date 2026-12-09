@@ -123,7 +123,7 @@ Deno.serve(async (req) => {
     return json(req, { error: "BAD_REQUEST" }, 400);
   }
 
-  const isAdminOrDev = caller.role === "admin" || caller.role === "developer";
+  const isDeveloper = caller.role === "developer";
 
   switch (body.action) {
     case "status": {
@@ -143,8 +143,8 @@ Deno.serve(async (req) => {
       }
 
       const registeringOther = requestedUserId !== caller.id;
-      if (registeringOther && !isAdminOrDev) {
-        return json(req, { error: "FORBIDDEN", message: "Регистрировать лицо другого сотрудника может только завуч" }, 403);
+      if (registeringOther && !isDeveloper) {
+        return json(req, { error: "FORBIDDEN", message: "Регистрировать лицо другого сотрудника может только администратор системы" }, 403);
       }
 
       const { data: target } = await admin
@@ -172,19 +172,19 @@ Deno.serve(async (req) => {
           .trim()
           .slice(0, 60) || "Камера";
 
-      // Обычный учитель не может перезаписать уже зарегистрированное лицо (только завуч/разработчик)
+      // Обычный учитель не может перезаписать уже зарегистрированное лицо (только разработчик/администратор)
       const { data: existing } = await admin
         .from("user_face_profiles")
         .select("id")
         .eq("user_id", target.id)
         .maybeSingle();
 
-      if (existing && !isAdminOrDev) {
+      if (existing && !isDeveloper) {
         return json(
           req,
           {
             error: "FACE_ALREADY_REGISTERED",
-            message: "Ваше лицо уже сохранено в базе. Для обновления обратитесь к завучу",
+            message: "Ваше лицо уже сохранено в базе. Для обновления обратитесь к администратору",
           },
           409,
         );
@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
       try {
         storedVec = validateDescriptor(stored.descriptor);
       } catch {
-        return json(req, { error: "CORRUPTED_PROFILE", message: "Повреждённый профиль лица в базе. Попросите завуча сбросить профиль" }, 500);
+        return json(req, { error: "CORRUPTED_PROFILE", message: "Повреждённый профиль лица в базе. Попросите администратора сбросить профиль" }, 500);
       }
 
       let outcome;
@@ -336,8 +336,8 @@ Deno.serve(async (req) => {
       if (!UUID_RE.test(targetUserId)) {
         return json(req, { error: "VALIDATION", message: "Некорректный ID сотрудника" }, 400);
       }
-      if (!isAdminOrDev) {
-        return json(req, { error: "FORBIDDEN", message: "Сбросить профиль лица может только завуч или администратор" }, 403);
+      if (!isDeveloper) {
+        return json(req, { error: "FORBIDDEN", message: "Сбросить профиль лица может только администратор системы" }, 403);
       }
 
       const { data: target } = await admin

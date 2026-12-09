@@ -18,6 +18,7 @@ import {
   loadFaceModels,
   snapshotVideoToCanvas,
 } from "../faceAuth";
+import { logTelemetry } from "../telemetry";
 
 export type FaceScanMode = "register" | "verify";
 
@@ -60,7 +61,6 @@ async function openFrontCameraStream(): Promise<MediaStream> {
     } catch (err) {
       lastErr = err;
       const name = (err as DOMException)?.name ?? "";
-      // Права или отсутствие устройства не исправить ослаблением ограничений
       if (
         name === "NotAllowedError" ||
         name === "PermissionDeniedError" ||
@@ -69,7 +69,6 @@ async function openFrontCameraStream(): Promise<MediaStream> {
       ) {
         break;
       }
-      // На iOS/Android OverconstrainedError / AbortError / NotReadableError пробуем упрощённые constraints
     }
   }
 
@@ -88,47 +87,67 @@ async function attachAndPlayVideo(
   stream: MediaStream,
   isCancelled: () => boolean,
 ): Promise<void> {
+  video.defaultMuted = true;
+  video.muted = true;
+  video.playsInline = true;
+  video.autoplay = true;
   video.setAttribute("playsinline", "true");
   video.setAttribute("webkit-playsinline", "true");
-  video.muted = true;
-  video.autoplay = true;
   video.srcObject = stream;
 
-  await new Promise<void>((resolve) => {
-    if (video.readyState >= 1 && video.videoWidth > 0) {
-      resolve();
-      return;
+  // Вызываем video.play() СРАЗУ без предварительного ожидания (важно для iPhone в режиме энергосбережения,
+  // где autoPlay отключён и задержка перед play() сбрасывает жест пользователя).
+  const tryPlay = async () => {
+    try {
+      await video.play();
+      return true;
+    } catch (err) {
+      const name = (err as DOMException)?.name ?? "";
+      if (name === "AbortError" || isCancelled()) {
+        return false;
+      }
+      throw new Error("Браузер заблокировал воспроизведение камеры. Нажмите «Попробовать ещё раз»");
     }
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      video.removeEventListener("loadedmetadata", done);
-      video.removeEventListener("canplay", done);
-      window.clearTimeout(timer);
-      resolve();
-    };
-    const timer = window.setTimeout(done, 4000);
-    video.addEventListener("loadedmetadata", done);
-    video.addEventListener("canplay", done);
-  });
+  };
 
+  let played = await tryPlay();
   if (isCancelled()) return;
 
-  try {
-    await video.play();
-  } catch (err) {
-    const name = (err as DOMException)?.name ?? "";
-    if (name !== "AbortError" && !isCancelled()) {
-      throw new Error("Браузер заблокировал воспроизведение камеры. Нажмите «Попробовать ещё раз»");
+  if (!played || video.readyState < 1) {
+    await new Promise<void>((resolve) => {
+      if (video.readyState >= 1 && video.videoWidth > 0) {
+        resolve();
+        return;
+      }
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        video.removeEventListener("loadedmetadata", done);
+        video.removeEventListener("canplay", done);
+        window.clearTimeout(timer);
+        resolve();
+      };
+      const timer = window.setTimeout(done, 3500);
+      video.addEventListener("loadedmetadata", done);
+      video.addEventListener("canplay", done);
+    });
+
+    if (isCancelled()) return;
+    if (video.paused) {
+      played = await tryPlay();
+      void played;
     }
   }
 
-  // Ждём появления реальных размеров кадра (важно для первого запуска на iOS Safari)
+  // Дожидаемся реальных размеров видеокадра (readyState >= 2 и videoWidth > 0)
   const readyDeadline = Date.now() + 4500;
   while (!isCancelled() && (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0)) {
     if (Date.now() > readyDeadline) break;
-    await new Promise((r) => setTimeout(r, 80));
+    if (video.paused) {
+      await video.play().catch(() => {});
+    }
+    await new Promise((r) => setTimeout(r, 70));
   }
 }
 
@@ -201,16 +220,17 @@ export function FaceScannerModal({
           throw new Error("Камера недоступна в этом браузере. Откройте сайт по HTTPS в Safari или Chrome");
         }
 
-        // Запускаем загрузку нейросети И камеру ПАРАЛЛЕЛЬНО, чтобы не блокировать getUserMedia и не терять жест пользователя
+        // 1. СНАЧАЛА запрашиваем камеру (первым действием для сохранения user-gesture на iOS Safari),
+        //    и параллельно запускаем загрузку/прогрев моделей распознавания.
+        const streamPromise = openFrontCameraStream();
         let modelsReady = false;
         const modelsPromise = loadFaceModels().then((mod) => {
           modelsReady = true;
           return mod;
         });
-        // Подавляем необработанный rejection, если камера упадёт раньше моделей
         modelsPromise.catch(() => {});
 
-        const stream = await openFrontCameraStream();
+        const stream = await streamPromise;
         if (cancelledRef.current) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -233,7 +253,6 @@ export function FaceScannerModal({
           await modelsPromise;
           if (cancelledRef.current) return;
         } else {
-          // Убеждаемся, что нет отложенной ошибки моделей
           await modelsPromise;
           if (cancelledRef.current) return;
         }
@@ -241,8 +260,8 @@ export function FaceScannerModal({
         setPhase("scanning");
         setStatusText(mode === "register" ? "Посмотрите прямо в камеру" : "Смотрите прямо в камеру");
 
-        // Даём автоэкспозиции фронтальной камеры стабилизироваться (~300 мс)
-        await new Promise((r) => setTimeout(r, 300));
+        // Даём автоэкспозиции фронтальной камеры стабилизироваться (~280 мс)
+        await new Promise((r) => setTimeout(r, 280));
         if (cancelledRef.current) return;
 
         const scratchCanvas = document.createElement("canvas");
@@ -251,13 +270,16 @@ export function FaceScannerModal({
         let consecutiveFrameErrors = 0;
 
         while (!cancelledRef.current && captured.length < targetFrames && Date.now() < deadline) {
-          // Уступаем один кадр браузеру, чтобы видео и UI не тормозили
           await new Promise<void>((r) => requestAnimationFrame(() => r()));
           if (cancelledRef.current) return;
 
           const activeTrack = streamRef.current?.getVideoTracks()[0];
           if (activeTrack && activeTrack.readyState === "ended") {
             throw new Error("Камера была прервана системой. Нажмите «Попробовать ещё раз»");
+          }
+
+          if (video.paused && !video.ended) {
+            await video.play().catch(() => {});
           }
 
           if (snapshotVideoToCanvas(video, scratchCanvas, 320)) {
@@ -318,8 +340,15 @@ export function FaceScannerModal({
         if (cancelledRef.current) return;
         stopCamera();
         setCameraReady(false);
+        const errMsg = err instanceof Error ? err.message : String(err);
         setPhase("error");
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errMsg);
+        void logTelemetry({
+          level: "warn",
+          eventName: "face.scan_error",
+          message: errMsg,
+          metadata: { mode, attempt },
+        });
       }
     };
 
@@ -334,6 +363,7 @@ export function FaceScannerModal({
   const pct = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
   const showBlockingOverlay =
     phase === "submitting" || (phase === "starting_camera" && !cameraReady);
+  const errorHeading = mode === "register" ? "Не удалось сохранить лицо" : "Не получилось узнать вас";
 
   return (
     <motion.div
@@ -361,7 +391,7 @@ export function FaceScannerModal({
           </button>
           <div className="min-w-0 flex-1 text-white">
             <h2 className="m-0 truncate text-[20px] font-bold leading-tight">
-              {phase === "error" ? "Не получилось узнать вас" : title}
+              {phase === "error" ? errorHeading : title}
             </h2>
             <p className="m-0 mt-0.5 truncate text-[13px] text-[#DCE5FF]">
               {phase === "error"
@@ -433,13 +463,13 @@ export function FaceScannerModal({
             )}
           </div>
 
-          {/* 3-step Progress Bar (Место ✓ · Лицо · Готово) */}
+          {/* 3-step Progress Bar */}
           <div className="mt-5 grid w-full max-w-[330px] grid-cols-3 gap-2">
             <div className="flex flex-col items-center gap-1.5">
               <div className="h-1.5 w-full rounded-full bg-[#1F9D5B]" />
               <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#14532D] dark:text-emerald-400">
                 <Check className="h-3.5 w-3.5" />
-                Место
+                {mode === "register" ? "Камера" : "Место"}
               </span>
             </div>
             <div className="flex flex-col items-center gap-1.5">
@@ -469,7 +499,9 @@ export function FaceScannerModal({
                 setCameraReady(false);
                 setPhase("error");
                 setError(
-                  "Если камера не срабатывает, воспользуйтесь подсказками или попросите администратора отметить приход вручную.",
+                  mode === "register"
+                    ? "Повернитесь лицом к свету, снимите очки или маску и попробуйте ещё раз."
+                    : "Если камера не срабатывает, воспользуйтесь подсказками или попросите администратора отметить приход вручную.",
                 );
               }}
               className="link text-[15px] font-semibold"
@@ -487,7 +519,7 @@ export function FaceScannerModal({
                 <AlertCircle className="h-7 w-7" />
               </div>
               <div className="mt-3 text-[19px] font-bold text-[#111318] dark:text-white">
-                Не получилось узнать вас
+                {errorHeading}
               </div>
               <p className="mb-0 mt-1.5 text-[14px] leading-relaxed text-[#7A3410] dark:text-orange-200">
                 {error}

@@ -7,10 +7,22 @@ type FaceApiModule = typeof import("@vladmandic/face-api");
 let faceApiPromise: Promise<FaceApiModule> | null = null;
 let modelsLoadedPromise: Promise<FaceApiModule> | null = null;
 let detectorOptionsCache: InstanceType<FaceApiModule["TinyFaceDetectorOptions"]> | null = null;
+let edgeWarmupSent = false;
 
 function getModelsBaseUrl(): string {
   const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
   return `${base}/models`;
+}
+
+function yieldFrame(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  return new Promise((resolve) => {
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => window.setTimeout(resolve, 0));
+    } else {
+      window.setTimeout(resolve, 0);
+    }
+  });
 }
 
 export async function loadFaceModels(): Promise<FaceApiModule> {
@@ -32,21 +44,27 @@ export async function loadFaceModels(): Promise<FaceApiModule> {
         scoreThreshold: 0.45,
       });
 
-      // Прогреваем WebGL-шейдеры на микро-холсте один раз, чтобы первый реальный кадр с камеры не зависал
+      // Пошагово прогреваем WebGL-шейдеры ВСЕХ ТРЁХ нейросетей (включая ResNet-34 faceRecognitionNet),
+      // уступая кадры браузеру, чтобы первый реальный кадр с лица не вызывал фриз камеры на 3–5 секунд.
       try {
         if (typeof document !== "undefined") {
           const warmup = document.createElement("canvas");
-          warmup.width = 128;
-          warmup.height = 128;
+          warmup.width = 150;
+          warmup.height = 150;
           const ctx = warmup.getContext("2d");
           if (ctx) {
             ctx.fillStyle = "#808080";
-            ctx.fillRect(0, 0, 128, 128);
+            ctx.fillRect(0, 0, 150, 150);
+            await yieldFrame();
             await faceapi.detectSingleFace(warmup, detectorOptionsCache);
+            await yieldFrame();
+            await faceapi.nets.faceLandmark68TinyNet.detectLandmarks(warmup);
+            await yieldFrame();
+            await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(warmup);
           }
         }
       } catch {
-        // прогрев опционален
+        // прогрев опционален — при ошибке рабочее распознавание продолжится штатно
       }
 
       return faceapi;
@@ -71,9 +89,9 @@ export function preloadFaceModels(): void {
     requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
   };
   if (typeof win.requestIdleCallback === "function") {
-    win.requestIdleCallback(start, { timeout: 2500 });
+    win.requestIdleCallback(start, { timeout: 1200 });
   } else {
-    window.setTimeout(start, 700);
+    window.setTimeout(start, 200);
   }
 }
 
@@ -85,7 +103,7 @@ export function snapshotVideoToCanvas(
 ): boolean {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
-  if (!vw || !vh || video.readyState < 2) return false;
+  if (!vw || !vh || video.readyState < 2 || video.ended) return false;
   const scale = Math.min(1, maxWidth / Math.max(vw, vh));
   const w = Math.max(64, Math.round(vw * scale));
   const h = Math.max(64, Math.round(vh * scale));
@@ -195,6 +213,30 @@ async function invokeFaceVerify<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 export async function fetchFaceProfileStatus(): Promise<FaceProfile | null> {
+  // Быстрое чтение через PostgREST + RLS (~40 мс без холодного старта Edge Function);
+  // поле descriptor защищено column-level GRANT и никогда не передаётся клиенту.
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const uid = sessionData.session?.user?.id;
+    if (uid) {
+      const { data, error } = await supabase
+        .from("user_face_profiles")
+        .select("id, user_id, school_id, device_label, registered_by, created_at, updated_at, last_used_at")
+        .eq("user_id", uid)
+        .maybeSingle();
+      if (!error) {
+        if (!data && !edgeWarmupSent) {
+          // У нового пользователя ещё нет эталона — тихо прогреваем контейнер Edge Function к моменту сохранения
+          edgeWarmupSent = true;
+          void invokeFaceVerify<{ profile: FaceProfile | null }>({ action: "status" }).catch(() => {});
+        }
+        return (data as FaceProfile | null) ?? null;
+      }
+    }
+  } catch {
+    // fallback на Edge Function ниже
+  }
+
   const res = await invokeFaceVerify<{ profile: FaceProfile | null }>({ action: "status" });
   return res.profile ?? null;
 }
