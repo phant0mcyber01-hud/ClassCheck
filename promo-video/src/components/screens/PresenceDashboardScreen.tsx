@@ -1,18 +1,16 @@
 import React from "react";
 import {
-  ArrowUpRight,
-  Calendar,
   CheckCircle2,
   Clock,
+  FileSpreadsheet,
+  MapPin,
   Plus,
   Radio,
-  RefreshCw,
-  Search,
-  UserCheck,
+  ScanFace,
   UserMinus,
   Users,
 } from "lucide-react";
-import { SchoolSidebar } from "./SharedSidebar";
+import { AdminTopBar } from "./SharedSidebar";
 
 type StaffStatus = "present" | "late" | "finished" | "absent";
 
@@ -21,62 +19,64 @@ interface StaffRow {
   avatarBg: string;
   name: string;
   role: string;
+  branch: string;
   status: StaffStatus;
   firstIn: string;
   lastOut: string;
+  faceScore?: string;
 }
 
 const BASE_ROWS: StaffRow[] = [
   {
-    initials: "ИМ",
-    avatarBg: "#2563eb",
-    name: "Иванова Мария Петровна",
+    initials: "ДК",
+    avatarBg: "#2D5BEF",
+    name: "Дилноза Каримова",
     role: "Учитель",
+    branch: "Основной корпус",
     status: "present",
-    firstIn: "08:08",
+    firstIn: "07:58",
     lastOut: "—",
+    faceScore: "98%",
+  },
+  {
+    initials: "ЭМ",
+    avatarBg: "#1F9D5B",
+    name: "Эльёр Мирзаев",
+    role: "Учитель",
+    branch: "Филиал №2 · Корпус Б",
+    status: "present",
+    firstIn: "08:04",
+    lastOut: "—",
+    faceScore: "97%",
   },
   {
     initials: "АД",
-    avatarBg: "#1d4ed8",
-    name: "Ахметова Динара Сериковна",
-    role: "Завуч",
+    avatarBg: "#2A57EC",
+    name: "Ахметова Динара",
+    role: "Завуч (Отчёты)",
+    branch: "Основной корпус",
     status: "present",
-    firstIn: "08:12",
+    firstIn: "08:07",
     lastOut: "—",
-  },
-  {
-    initials: "КА",
-    avatarBg: "#3b82f6",
-    name: "Касымова Айгуль Нурлановна",
-    role: "Разработчик",
-    status: "present",
-    firstIn: "08:15",
-    lastOut: "—",
+    faceScore: "99%",
   },
   {
     initials: "ПА",
-    avatarBg: "#2563eb",
-    name: "Петров Алексей Сергеевич",
+    avatarBg: "#D97706",
+    name: "Петров Алексей",
     role: "Учитель",
+    branch: "Филиал №2 · Корпус Б",
     status: "late",
-    firstIn: "08:42",
+    firstIn: "08:26",
     lastOut: "—",
-  },
-  {
-    initials: "СД",
-    avatarBg: "#ea580c",
-    name: "Сидоров Дмитрий Иванович",
-    role: "Учитель",
-    status: "finished",
-    firstIn: "08:05",
-    lastOut: "12:10",
+    faceScore: "96%",
   },
   {
     initials: "ВО",
-    avatarBg: "#1d4ed8",
-    name: "Волкова Ольга Андреевна",
+    avatarBg: "#DC2626",
+    name: "Волкова Ольга",
     role: "Учитель",
+    branch: "Основной корпус",
     status: "absent",
     firstIn: "—",
     lastOut: "—",
@@ -93,14 +93,13 @@ const StatusBadge: React.FC<{ status: StaffStatus }> = ({ status }) => {
           gap: 5,
           padding: "4px 10px",
           borderRadius: 9999,
-          backgroundColor: "rgba(6, 78, 59, 0.55)",
-          border: "1px solid rgba(52, 211, 153, 0.35)",
-          color: "#34d399",
+          backgroundColor: "#EAF6EF",
+          color: "#14532D",
           fontSize: 11.5,
-          fontWeight: 600,
+          fontWeight: 700,
         }}
       >
-        <CheckCircle2 size={12} color="#34d399" />
+        <CheckCircle2 size={12} color="#1F9D5B" />
         В школе
       </span>
     );
@@ -114,14 +113,13 @@ const StatusBadge: React.FC<{ status: StaffStatus }> = ({ status }) => {
           gap: 5,
           padding: "4px 10px",
           borderRadius: 9999,
-          backgroundColor: "rgba(120, 53, 15, 0.45)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-          color: "#fbbf24",
+          backgroundColor: "#FFF4E0",
+          color: "#7A4A00",
           fontSize: 11.5,
-          fontWeight: 600,
+          fontWeight: 700,
         }}
       >
-        <Clock size={12} color="#fbbf24" />
+        <Clock size={12} color="#D97706" />
         Опоздал
       </span>
     );
@@ -135,14 +133,13 @@ const StatusBadge: React.FC<{ status: StaffStatus }> = ({ status }) => {
           gap: 5,
           padding: "4px 10px",
           borderRadius: 9999,
-          backgroundColor: "rgba(51, 65, 85, 0.6)",
-          border: "1px solid rgba(148, 163, 184, 0.25)",
-          color: "#cbd5e1",
+          backgroundColor: "#F1F2F5",
+          color: "#4A5060",
           fontSize: 11.5,
           fontWeight: 600,
         }}
       >
-        ✓ Завершил смену
+        Завершил
       </span>
     );
   }
@@ -154,15 +151,14 @@ const StatusBadge: React.FC<{ status: StaffStatus }> = ({ status }) => {
         gap: 5,
         padding: "4px 10px",
         borderRadius: 9999,
-        backgroundColor: "rgba(127, 29, 29, 0.4)",
-        border: "1px solid rgba(248, 113, 113, 0.35)",
-        color: "#f87171",
+        backgroundColor: "#FDECEC",
+        color: "#9B2C2C",
         fontSize: 11.5,
-        fontWeight: 600,
+        fontWeight: 700,
       }}
     >
-      <UserMinus size={12} color="#f87171" />
-      Отсутствует
+      <UserMinus size={12} color="#DC2626" />
+      Не пришёл
     </span>
   );
 };
@@ -173,66 +169,53 @@ export const PresenceDashboardScreen: React.FC<{
   clickPulse?: number;
   radarFrame?: number;
 }> = ({ scale = 1, clicked = false, clickPulse = 0, radarFrame = 0 }) => {
-  const pulseOpacity = 0.6 + Math.sin(radarFrame / 8) * 0.4;
+  const pulseOpacity = 0.65 + Math.sin(radarFrame / 8) * 0.35;
   const rows: StaffRow[] = BASE_ROWS.map((row, idx) =>
-    idx === 5 && clicked
+    idx === 4 && clicked
       ? {
           ...row,
           status: "present",
-          firstIn: "08:08",
+          firstIn: "08:09",
+          faceScore: "98%",
         }
       : row,
   );
 
   const kpis = [
     {
-      label: "Всего активных",
-      value: 6,
-      accent: "#3b82f6",
-      iconBg: "rgba(30, 58, 138, 0.45)",
-      iconBorder: "rgba(59, 130, 246, 0.35)",
+      label: "Всего в штате",
+      value: "24",
+      sub: "2 корпуса / филиала",
+      bg: "#EEF2FE",
+      color: "#2D5BEF",
       Icon: Users,
-      iconColor: "#60a5fa",
       highlight: false,
     },
     {
-      label: "В школе",
-      value: clicked ? 4 : 3,
-      accent: "#10b981",
-      iconBg: "rgba(6, 78, 59, 0.45)",
-      iconBorder: "rgba(52, 211, 153, 0.35)",
+      label: "В школе сейчас",
+      value: clicked ? "22" : "21",
+      sub: "Камера + GPS подтверждены",
+      bg: "#EAF6EF",
+      color: "#1F9D5B",
       Icon: CheckCircle2,
-      iconColor: "#34d399",
       highlight: clicked && clickPulse > 0.1,
     },
     {
-      label: "Опоздал",
-      value: 1,
-      accent: "#f59e0b",
-      iconBg: "rgba(120, 53, 15, 0.4)",
-      iconBorder: "rgba(251, 191, 36, 0.35)",
+      label: "Опоздания",
+      value: "1",
+      sub: "Указана причина (пробки)",
+      bg: "#FFF4E0",
+      color: "#D97706",
       Icon: Clock,
-      iconColor: "#fbbf24",
       highlight: false,
     },
     {
-      label: "Отсутствует",
-      value: clicked ? 0 : 1,
-      accent: "#ef4444",
-      iconBg: "rgba(127, 29, 29, 0.4)",
-      iconBorder: "rgba(248, 113, 113, 0.35)",
+      label: "Отсутствуют / Заявки",
+      value: clicked ? "1" : "2",
+      sub: "1 предупреждение о болезни",
+      bg: "#FDECEC",
+      color: "#DC2626",
       Icon: UserMinus,
-      iconColor: "#f87171",
-      highlight: false,
-    },
-    {
-      label: "Завершил смену",
-      value: 1,
-      accent: "#64748b",
-      iconBg: "rgba(51, 65, 85, 0.45)",
-      iconBorder: "rgba(148, 163, 184, 0.28)",
-      Icon: UserCheck,
-      iconColor: "#cbd5e1",
       highlight: false,
     },
   ];
@@ -254,373 +237,318 @@ export const PresenceDashboardScreen: React.FC<{
           height: 825,
           transform: scale !== 1 ? `scale(${scale})` : undefined,
           transformOrigin: "top left",
-          backgroundColor: "#030816",
-          color: "#f8fafc",
+          background:
+            "linear-gradient(180deg, #2A57EC 0px, #3D6EF5 225px, #9DB6FA 310px, #EAF0FE 370px, #FFFFFF 435px)",
+          color: "#111318",
+          padding: "20px 32px 24px",
+          boxSizing: "border-box",
           display: "flex",
-          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          flexDirection: "column",
+          gap: 18,
+          fontFamily: '"Onest", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif',
         }}
       >
-        <SchoolSidebar activeKey="presence" />
+        <AdminTopBar activeKey="presence" />
 
-        {/* Основная область */}
-        <div
-          style={{
-            flex: 1,
-            padding: "24px 30px",
-            boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-            gap: 18,
-          }}
-        >
-          {/* Шапка */}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 48 }}>
-            <div>
-              <div style={{ fontSize: 25, fontWeight: 800, letterSpacing: "-0.02em", color: "#f8fafc", lineHeight: 1.2 }}>
-                Монитор присутствия
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: 12.5,
-                  color: "#94a3b8",
-                  marginTop: 4,
-                }}
-              >
-                <Clock size={13} color="#64748b" />
-                <span>Начало смены: 08:30 (Asia/Tashkent)</span>
-              </div>
+        {/* Заголовок страницы на синем градиенте */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
+          <div>
+            <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: "-0.025em", color: "#ffffff", lineHeight: 1.15 }}>
+              Сегодня в школе
             </div>
-
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div
-                style={{
-                  height: 36,
-                  padding: "0 14px",
-                  borderRadius: 9999,
-                  backgroundColor: "rgba(15, 37, 71, 0.88)",
-                  border: "1px solid rgba(59, 130, 246, 0.35)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  color: "#93c5fd",
-                }}
-              >
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "9999px",
-                    backgroundColor: "#3b82f6",
-                    opacity: pulseOpacity,
-                    boxShadow: "0 0 8px #3b82f6",
-                  }}
-                />
-                <Radio size={14} color="#60a5fa" />
-                <span>Обновление в реальном времени</span>
-              </div>
-
-              <div
-                style={{
-                  width: 172,
-                  height: 38,
-                  borderRadius: 10,
-                  background: "linear-gradient(90deg, #2563eb 0%, #3b82f6 100%)",
-                  boxShadow: isPressedNow
-                    ? "0 0 28px rgba(59, 130, 246, 0.85)"
-                    : "0 8px 22px rgba(37, 99, 235, 0.42)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 7,
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  color: "#ffffff",
-                  transform: isPressedNow ? "scale(0.95)" : "scale(1)",
-                }}
-              >
-                <Plus size={16} color="#ffffff" />
-                <span>Добавить отметку</span>
-              </div>
+            <div style={{ fontSize: 13.5, color: "#DCE5FF", marginTop: 4, display: "flex", alignItems: "center", gap: 8 }}>
+              <span>Пятница, 11 декабря • Начало смены 08:10 • 2 филиала</span>
             </div>
           </div>
 
-          {/* 5 карточек KPI */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 14 }}>
-            {kpis.map(({ label, value, accent, iconBg, iconBorder, Icon, iconColor, highlight }) => (
-              <div
-                key={label}
-                style={{
-                  position: "relative",
-                  borderRadius: 12,
-                  padding: "16px 16px 14px 18px",
-                  backgroundColor: highlight ? "rgba(6, 78, 59, 0.35)" : "#0b1428",
-                  border: highlight
-                    ? "1px solid rgba(52, 211, 153, 0.7)"
-                    : "1px solid rgba(148, 163, 184, 0.14)",
-                  boxShadow: highlight ? "0 0 26px rgba(16, 185, 129, 0.25)" : "none",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 4,
-                    backgroundColor: accent,
-                  }}
-                />
-                <div>
-                  <div style={{ fontSize: 12, color: "#94a3b8", fontWeight: 500 }}>{label}</div>
-                  <div style={{ fontSize: 27, fontWeight: 800, color: "#f8fafc", marginTop: 6, lineHeight: 1 }}>
-                    {value}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 9,
-                    backgroundColor: iconBg,
-                    border: `1px solid ${iconBorder}`,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Icon size={17} color={iconColor} />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Панель фильтрации */}
-          <div
-            style={{
-              borderRadius: 12,
-              padding: "14px 18px",
-              backgroundColor: "#0b1428",
-              border: "1px solid rgba(148, 163, 184, 0.14)",
-              display: "flex",
-              alignItems: "flex-end",
-              gap: 16,
-            }}
-          >
-            <div style={{ width: 170 }}>
-              <div style={{ fontSize: 11.5, color: "#cbd5e1", fontWeight: 600, marginBottom: 6 }}>Дата</div>
-              <div
-                style={{
-                  height: 36,
-                  borderRadius: 8,
-                  border: "1px solid rgba(148, 163, 184, 0.2)",
-                  backgroundColor: "#061022",
-                  padding: "0 12px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  fontSize: 13,
-                  color: "#e2e8f0",
-                }}
-              >
-                <span>03.12.2026</span>
-                <Calendar size={14} color="#94a3b8" />
-              </div>
-            </div>
-
-            <div style={{ width: 320 }}>
-              <div style={{ fontSize: 11.5, color: "#cbd5e1", fontWeight: 600, marginBottom: 6 }}>
-                Поиск сотрудника
-              </div>
-              <div
-                style={{
-                  height: 36,
-                  borderRadius: 8,
-                  border: "1px solid rgba(148, 163, 184, 0.2)",
-                  backgroundColor: "#061022",
-                  padding: "0 12px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  fontSize: 13,
-                  color: "#64748b",
-                }}
-              >
-                <Search size={14} color="#64748b" />
-                <span>ФИО...</span>
-              </div>
-            </div>
-
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div
               style={{
-                height: 36,
-                padding: "0 16px",
-                borderRadius: 8,
-                backgroundColor: "#13203b",
-                border: "1px solid rgba(148, 163, 184, 0.22)",
+                height: 40,
+                padding: "0 14px",
+                borderRadius: 9999,
+                backgroundColor: "rgba(255, 255, 255, 0.18)",
+                border: "1px solid rgba(255, 255, 255, 0.25)",
                 display: "flex",
                 alignItems: "center",
                 gap: 7,
                 fontSize: 13,
                 fontWeight: 600,
-                color: "#e2e8f0",
+                color: "#ffffff",
               }}
             >
-              <RefreshCw size={14} color="#cbd5e1" />
-              <span>Обновить</span>
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: "9999px",
+                  backgroundColor: "#7CF0A8",
+                  opacity: pulseOpacity,
+                }}
+              />
+              <Radio size={14} color="#ffffff" />
+              <span>Realtime Sync</span>
+            </div>
+
+            <div
+              style={{
+                height: 40,
+                padding: "0 16px",
+                borderRadius: 14,
+                backgroundColor: "rgba(255, 255, 255, 0.96)",
+                color: "#111318",
+                display: "flex",
+                alignItems: "center",
+                gap: 7,
+                fontSize: 13.5,
+                fontWeight: 600,
+                boxShadow: "0 6px 18px rgba(16, 35, 120, 0.18)",
+              }}
+            >
+              <FileSpreadsheet size={15} color="#1F9D5B" />
+              <span>Скачать Excel</span>
+            </div>
+
+            <div
+              style={{
+                width: 176,
+                height: 40,
+                borderRadius: 14,
+                backgroundColor: "#111318",
+                color: "#ffffff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 7,
+                fontSize: 13.5,
+                fontWeight: 600,
+                boxShadow: isPressedNow
+                  ? "0 0 26px rgba(255, 255, 255, 0.8)"
+                  : "0 8px 20px rgba(17, 19, 24, 0.28)",
+                transform: isPressedNow ? "scale(0.95)" : "scale(1)",
+              }}
+            >
+              <Plus size={16} color="#ffffff" />
+              <span>Отметить вручную</span>
+            </div>
+          </div>
+        </div>
+
+        {/* 4 Белых карточки KPI (.cg-card) */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16 }}>
+          {kpis.map(({ label, value, sub, bg, color, Icon, highlight }) => (
+            <div
+              key={label}
+              style={{
+                borderRadius: 22,
+                padding: "18px 20px",
+                backgroundColor: "#ffffff",
+                border: highlight ? "2px solid #1F9D5B" : "1px solid #EEF0F4",
+                boxShadow: highlight
+                  ? "0 14px 34px rgba(31, 157, 91, 0.22)"
+                  : "0 10px 28px rgba(16, 24, 48, 0.08)",
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 13.5, color: "#5A606C", fontWeight: 500 }}>{label}</div>
+                <div
+                  style={{
+                    fontSize: 34,
+                    fontWeight: 700,
+                    color: "#111318",
+                    marginTop: 6,
+                    lineHeight: 1,
+                    letterSpacing: "-0.03em",
+                  }}
+                >
+                  {value}
+                </div>
+                <div style={{ fontSize: 12, color: "#5A606C", marginTop: 8 }}>{sub}</div>
+              </div>
+              <div
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 13,
+                  backgroundColor: bg,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <Icon size={20} color={color} />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Таблица учителей в реальном времени */}
+        <div
+          style={{
+            flex: 1,
+            borderRadius: 24,
+            backgroundColor: "#ffffff",
+            border: "1px solid #EEF0F4",
+            boxShadow: "0 12px 32px rgba(16, 24, 48, 0.07)",
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          <div
+            style={{
+              padding: "15px 22px",
+              borderBottom: "1px solid #EEF0F4",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <div style={{ fontSize: 17, fontWeight: 700, color: "#111318" }}>Посещаемость сотрудников</div>
+            <div style={{ display: "flex", gap: 6 }}>
+              {[
+                { label: "Все корпуса · 24", active: true },
+                { label: "Основной · 16", active: false },
+                { label: "Филиал №2 · 8", active: false },
+              ].map((pill) => (
+                <span
+                  key={pill.label}
+                  style={{
+                    padding: "5px 12px",
+                    borderRadius: 9999,
+                    backgroundColor: pill.active ? "#EEF2FE" : "#F5F7FB",
+                    color: pill.active ? "#2D5BEF" : "#5A606C",
+                    fontSize: 12,
+                    fontWeight: 600,
+                  }}
+                >
+                  {pill.label}
+                </span>
+              ))}
             </div>
           </div>
 
-          {/* Таблица присутствия */}
           <div
             style={{
-              flex: 1,
-              borderRadius: 12,
-              backgroundColor: "#0b1428",
-              border: "1px solid rgba(148, 163, 184, 0.14)",
-              overflow: "hidden",
-              display: "flex",
-              flexDirection: "column",
+              display: "grid",
+              gridTemplateColumns: "1.9fr 1.15fr 1.35fr 1fr 0.85fr 1fr",
+              padding: "11px 22px",
+              backgroundColor: "#F5F7FB",
+              borderBottom: "1px solid #EEF0F4",
+              fontSize: 12,
+              fontWeight: 600,
+              color: "#5A606C",
             }}
           >
-            {/* Заголовки колонок */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "2.2fr 1fr 1.25fr 1fr 1fr 1.25fr",
-                padding: "13px 20px",
-                backgroundColor: "#111c34",
-                borderBottom: "1px solid rgba(148, 163, 184, 0.14)",
-                fontSize: 11,
-                fontWeight: 700,
-                letterSpacing: "0.05em",
-                color: "#94a3b8",
-              }}
-            >
-              <div>СОТРУДНИК</div>
-              <div>РОЛЬ</div>
-              <div>СТАТУС</div>
-              <div>ПЕРВЫЙ ПРИХОД</div>
-              <div>ПОСЛЕДНИЙ УХОД</div>
-              <div>ДЕЙСТВИЯ</div>
-            </div>
+            <div>Сотрудник</div>
+            <div>Роль (RBAC)</div>
+            <div>Корпус / Филиал</div>
+            <div>Статус</div>
+            <div>Приход</div>
+            <div>Сверка</div>
+          </div>
 
-            {/* Строки */}
-            <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-              {rows.map((row, idx) => {
-                const isLiveUpdated = idx === 5 && clicked;
-                return (
-                  <div
-                    key={row.name}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "2.2fr 1fr 1.25fr 1fr 1fr 1.25fr",
-                      alignItems: "center",
-                      padding: "0 20px",
-                      flex: 1,
-                      backgroundColor: isLiveUpdated ? "rgba(6, 78, 59, 0.22)" : "transparent",
-                      borderBottom:
-                        idx < rows.length - 1 ? "1px solid rgba(148, 163, 184, 0.08)" : "none",
-                      fontSize: 13,
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-                      <span
-                        style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: "9999px",
-                          backgroundColor: row.avatarBg,
-                          color: "#ffffff",
-                          fontSize: 10.5,
-                          fontWeight: 700,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {row.initials}
-                      </span>
-                      <span style={{ fontWeight: 600, color: "#f8fafc" }}>{row.name}</span>
-                    </div>
-
-                    <div>
-                      <span
-                        style={{
-                          padding: "4px 10px",
-                          borderRadius: 7,
-                          backgroundColor: "#16223c",
-                          border: "1px solid rgba(148, 163, 184, 0.16)",
-                          color: "#cbd5e1",
-                          fontSize: 11.5,
-                          fontWeight: 500,
-                        }}
-                      >
-                        {row.role}
-                      </span>
-                    </div>
-
-                    <div>
-                      <StatusBadge status={row.status} />
-                    </div>
-
-                    <div
+          <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+            {rows.map((row, idx) => {
+              const isLiveUpdated = idx === 4 && clicked;
+              return (
+                <div
+                  key={row.name}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1.9fr 1.15fr 1.35fr 1fr 0.85fr 1fr",
+                    alignItems: "center",
+                    padding: "0 22px",
+                    flex: 1,
+                    backgroundColor: isLiveUpdated ? "#F0FDF4" : "#ffffff",
+                    borderBottom: idx < rows.length - 1 ? "1px solid #EEF0F4" : "none",
+                    fontSize: 13.5,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+                    <span
                       style={{
-                        fontWeight: 600,
-                        color: isLiveUpdated ? "#34d399" : row.firstIn === "—" ? "#64748b" : "#e2e8f0",
+                        width: 32,
+                        height: 32,
+                        borderRadius: "9999px",
+                        backgroundColor: row.avatarBg,
+                        color: "#ffffff",
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
                       }}
                     >
-                      {row.firstIn}
-                    </div>
-
-                    <div style={{ fontWeight: 500, color: row.lastOut === "—" ? "#64748b" : "#e2e8f0" }}>
-                      {row.lastOut}
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <span
-                        style={{
-                          padding: "5px 11px",
-                          borderRadius: 7,
-                          backgroundColor: "#2563eb",
-                          color: "#ffffff",
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 4,
-                        }}
-                      >
-                        <Plus size={12} color="#ffffff" />
-                        Отметка
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 12,
-                          color: "#93c5fd",
-                          fontWeight: 500,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 3,
-                        }}
-                      >
-                        Журнал
-                        <ArrowUpRight size={12} color="#60a5fa" />
-                      </span>
-                    </div>
+                      {row.initials}
+                    </span>
+                    <span style={{ fontWeight: 600, color: "#111318" }}>{row.name}</span>
                   </div>
-                );
-              })}
-            </div>
+
+                  <div>
+                    <span
+                      style={{
+                        padding: "4px 10px",
+                        borderRadius: 9,
+                        backgroundColor: "#F5F7FB",
+                        color: "#4A5060",
+                        fontSize: 12,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {row.role}
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, color: "#4A5060" }}>
+                    <MapPin size={13} color="#2D5BEF" />
+                    <span>{row.branch}</span>
+                  </div>
+
+                  <div>
+                    <StatusBadge status={row.status} />
+                  </div>
+
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      color: isLiveUpdated ? "#14532D" : row.firstIn === "—" ? "#94A3B8" : "#111318",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {row.firstIn}
+                  </div>
+
+                  <div>
+                    {row.faceScore ? (
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          padding: "4px 10px",
+                          borderRadius: 9,
+                          backgroundColor: "#EEF2FE",
+                          color: "#2D5BEF",
+                          fontSize: 12,
+                          fontWeight: 700,
+                        }}
+                      >
+                        <ScanFace size={13} color="#2D5BEF" />
+                        {row.faceScore}
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: 12, color: "#94A3B8" }}>Ожидается</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

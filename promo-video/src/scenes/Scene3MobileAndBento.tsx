@@ -1,16 +1,24 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { CheckCircle2, FileSpreadsheet, Fingerprint, Shield, Smartphone, UserCheck } from "lucide-react";
+import {
+  CalendarClock,
+  CheckCircle2,
+  FileSpreadsheet,
+  ScanFace,
+  Smartphone,
+  UserCheck,
+} from "lucide-react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { AnimatedCursor } from "../components/Cursor";
 import { GlowBackdrop, PhoneFrame } from "../components/DeviceFrames";
-import { ImportPreviewMini, PlatformsPreviewMini } from "../components/screens/BentoMiniScreens";
+import { PlatformsPreviewMini, RequestsPreviewMini } from "../components/screens/BentoMiniScreens";
 import { MobileCheckinScreen } from "../components/screens/MobileCheckinScreen";
+import { YaZdesLogo } from "../components/screens/SharedSidebar";
 
 /**
  * Сцена 3 (10–15с / локально 0–300f):
- * 0–135f  : Светлый студийный экран с двумя смартфонами (iPhone Face ID + Android Отпечаток) как 00:14 референса
- * 135–300f: Тёмная сетка 2×3 Bento-карточек ключевых фич с живой анимацией и переключением роли курсором
+ * 0–138f  : Светлый студийный экран с 2 смартфонами: Сканер лица (03-face-scan) + Успешная отметка (05-check-in-success)
+ * 135–300f: Обновлённая 2×3 Bento-сетка фич «Я Здесь» с переключением роли RBAC курсором
  */
 export const Scene3MobileAndBento: React.FC = () => {
   const frame = useCurrentFrame();
@@ -39,7 +47,7 @@ export const Scene3MobileAndBento: React.FC = () => {
       config: { damping: 16, stiffness: 135 },
     });
 
-  // Интерактивное переключение роли в 4-й карточке после клика на локальном кадре 225 (bentoFrame === 90)
+  // Интерактивное переключение роли в 4-й карточке на локальном кадре 225 (глобально 825)
   const roleToggleProgress = spring({
     frame: Math.max(0, frame - 225),
     fps,
@@ -47,7 +55,7 @@ export const Scene3MobileAndBento: React.FC = () => {
   });
   const isAdminSelected = frame >= 225;
 
-  // Анимация рисования SVG-пятиугольника в 1-й карточке
+  // Анимация SVG-геозон (основной корпус + филиал)
   const polyDraw = spring({
     frame: Math.max(0, bentoFrame - 12),
     fps,
@@ -61,7 +69,7 @@ export const Scene3MobileAndBento: React.FC = () => {
 
   return (
     <AbsoluteFill style={{ opacity: sceneExit }}>
-      {/* ПОДСЦЕНА 3A: Светлая студия iPhone + Android */}
+      {/* ПОДСЦЕНА 3A: Сканер лица + Успешная отметка на двух смартфонах */}
       {frame < 142 && (
         <AbsoluteFill style={{ opacity: enterLight * exitLight }}>
           <GlowBackdrop variant="light" />
@@ -73,14 +81,14 @@ export const Scene3MobileAndBento: React.FC = () => {
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              padding: "0 130px",
+              padding: "0 120px",
               boxSizing: "border-box",
             }}
           >
-            {/* Левая колонка: типографика */}
+            {/* Левая колонка */}
             <motion.div
               style={{
-                width: 720,
+                width: 730,
                 opacity: textSpring,
                 transform: `translateY(${interpolate(textSpring, [0, 1], [36, 0])}px)`,
               }}
@@ -89,35 +97,35 @@ export const Scene3MobileAndBento: React.FC = () => {
                 style={{
                   fontSize: 15,
                   fontWeight: 700,
-                  letterSpacing: "0.14em",
-                  color: "#1d4ed8",
-                  marginBottom: 18,
+                  letterSpacing: "0.12em",
+                  color: "#2D5BEF",
+                  marginBottom: 16,
                 }}
               >
-                IPHONE SAFARI PWA • ANDROID APK
+                КАМЕРА + РАСПОЗНАВАНИЕ ЛИЦА • IPHONE И ANDROID
               </div>
               <div
                 style={{
-                  fontSize: 72,
+                  fontSize: 70,
                   fontWeight: 800,
                   letterSpacing: "-0.035em",
-                  lineHeight: 1.06,
-                  color: "#0f172a",
+                  lineHeight: 1.05,
+                  color: "#111318",
                 }}
               >
-                Каждая отметка — <span style={{ color: "#1d4ed8" }}>за 2 секунды.</span>
+                Лицо + GPS — <span style={{ color: "#2D5BEF" }}>за 2 секунды.</span>
               </div>
               <div
                 style={{
                   marginTop: 22,
-                  fontSize: 25,
+                  fontSize: 24,
                   lineHeight: 1.45,
-                  color: "#475569",
+                  color: "#4A5060",
                   fontWeight: 500,
                 }}
               >
-                Нативный Face ID, сканер отпечатка, защита от подмены Mock GPS и автоматические уведомления об
-                обновлениях APK.
+                Сверка по фронтальной камере (128-мерный вектор), 2 живых кадра против подмены фото, мгновенный старт без
+                зависаний и сбоев на iPhone.
               </div>
 
               <div
@@ -126,50 +134,60 @@ export const Scene3MobileAndBento: React.FC = () => {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 10,
-                  padding: "12px 20px",
+                  padding: "12px 22px",
                   borderRadius: 9999,
-                  backgroundColor: "#ecfdf5",
-                  border: "1px solid #a7f3d0",
-                  color: "#065f46",
+                  backgroundColor: "#EAF6EF",
+                  border: "1px solid #A7F3D0",
+                  color: "#14532D",
                   fontSize: 17,
                   fontWeight: 700,
                 }}
               >
-                <CheckCircle2 size={20} color="#059669" />
-                Вы на территории школы • Дистанция 17 м • Face ID OK
+                <CheckCircle2 size={20} color="#1F9D5B" />
+                Корпус Б (14 м) • Лицо подтверждено: 98%
               </div>
             </motion.div>
 
-            {/* Правая колонка: 2 смартфона */}
+            {/* Правая колонка: 2 смартфона нового UI */}
             <div style={{ position: "relative", width: 780, height: 860 }}>
-              {/* Задний телефон: Android */}
+              {/* Задний телефон: Экран успеха 05-check-in-success */}
               <motion.div
                 style={{
                   position: "absolute",
-                  right: 25,
-                  top: 75 + floatPhone * 0.6,
+                  right: 20,
+                  top: 72 + floatPhone * 0.6,
                   opacity: androidSpring,
                   transform: `translateY(${interpolate(androidSpring, [0, 1], [110, 0])}px) rotate(4deg)`,
                 }}
               >
                 <PhoneFrame width={320} variant="android">
-                  <MobileCheckinScreen platform="android" width={320} pulseFrame={frame} />
+                  <MobileCheckinScreen
+                    platform="android"
+                    width={320}
+                    pulseFrame={frame}
+                    variant="success"
+                  />
                 </PhoneFrame>
               </motion.div>
 
-              {/* Передний телефон: iPhone */}
+              {/* Передний телефон: Живой сканер лица 03-face-scan */}
               <motion.div
                 style={{
                   position: "absolute",
                   left: 35,
-                  top: 30 - floatPhone,
+                  top: 26 - floatPhone,
                   opacity: iphoneSpring,
                   transform: `translateY(${interpolate(iphoneSpring, [0, 1], [130, 0])}px) rotate(-2deg)`,
                   zIndex: 10,
                 }}
               >
                 <PhoneFrame width={345} variant="iphone">
-                  <MobileCheckinScreen platform="iphone" width={345} pulseFrame={frame} />
+                  <MobileCheckinScreen
+                    platform="iphone"
+                    width={345}
+                    pulseFrame={frame}
+                    variant="face-scan"
+                  />
                 </PhoneFrame>
               </motion.div>
             </div>
@@ -177,9 +195,9 @@ export const Scene3MobileAndBento: React.FC = () => {
         </AbsoluteFill>
       )}
 
-      {/* ПОДСЦЕНА 3B: 2x3 Bento-сетка фич на глубоком чёрном фоне (как 00:20–00:25 в референсе) */}
+      {/* ПОДСЦЕНА 3B: Обновлённая 2×3 Bento-сетка фич «Я Здесь» */}
       {frame >= 134 && (
-        <AbsoluteFill style={{ backgroundColor: "#030712", padding: "76px 96px", boxSizing: "border-box" }}>
+        <AbsoluteFill style={{ backgroundColor: "#040814", padding: "76px 96px", boxSizing: "border-box" }}>
           <div
             style={{
               display: "grid",
@@ -191,60 +209,72 @@ export const Scene3MobileAndBento: React.FC = () => {
               position: "relative",
             }}
           >
-            {/* Карточка 1: Градиентная синяя — Полигон на спутнике */}
+            {/* Карточка 1: Градиентная синяя ClassGate — Филиалы и контуры */}
             <motion.div
               style={{
-                borderRadius: 24,
-                padding: 32,
-                background: "linear-gradient(135deg, #1e3a8a 0%, #2563eb 65%, #38bdf8 100%)",
+                borderRadius: 26,
+                padding: 30,
+                background: "linear-gradient(145deg, #1E42BD 0%, #2A57EC 58%, #3D6EF5 100%)",
                 color: "#ffffff",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
-                boxShadow: "0 25px 60px rgba(37, 99, 235, 0.35)",
+                boxShadow: "0 25px 60px rgba(42, 87, 236, 0.38)",
                 opacity: cardSpring(0),
                 transform: `translateY(${interpolate(cardSpring(0), [0, 1], [35, 0])}px) scale(${interpolate(cardSpring(0), [0, 1], [0.95, 1])})`,
               }}
             >
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", opacity: 0.85 }}>
-                  ГЕОЗОНА НА СПУТНИКЕ
+                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#DCE5FF" }}>
+                  МУЛЬТИ-ГЕОЗОНА И ФИЛИАЛЫ
                 </div>
-                <div style={{ fontSize: 38, fontWeight: 800, marginTop: 8, letterSpacing: "-0.02em" }}>
-                  4 / 5 / N углов
+                <div style={{ fontSize: 36, fontWeight: 700, marginTop: 8, letterSpacing: "-0.02em" }}>
+                  Корпуса и контуры
                 </div>
               </div>
               <svg width="100%" height="145" viewBox="0 0 360 140" fill="none">
+                {/* Основной полигон */}
                 <polygon
-                  points="180,14 295,52 260,126 100,126 65,52"
-                  fill="rgba(255,255,255,0.14)"
+                  points="115,18 202,48 176,120 64,120 38,48"
+                  fill="rgba(255,255,255,0.16)"
                   stroke="#ffffff"
-                  strokeWidth="3.5"
-                  strokeDasharray="650"
-                  strokeDashoffset={650 * (1 - polyDraw)}
+                  strokeWidth="3"
+                  strokeDasharray="520"
+                  strokeDashoffset={520 * (1 - polyDraw)}
                 />
                 {[
-                  [180, 14],
-                  [295, 52],
-                  [260, 126],
-                  [100, 126],
-                  [65, 52],
+                  [115, 18],
+                  [202, 48],
+                  [176, 120],
+                  [64, 120],
+                  [38, 48],
                 ].map(([cx, cy], idx) => (
-                  <circle key={idx} cx={cx} cy={cy} r={6 * polyDraw} fill="#ffffff" />
+                  <circle key={idx} cx={cx} cy={cy} r={5.5 * polyDraw} fill="#ffffff" />
                 ))}
+                {/* Филиал №2 */}
+                <circle
+                  cx="282"
+                  cy="74"
+                  r={46 * polyDraw}
+                  fill="rgba(124, 240, 168, 0.18)"
+                  stroke="#7CF0A8"
+                  strokeWidth="2.8"
+                  strokeDasharray="7 5"
+                />
+                <circle cx="282" cy="74" r={6 * polyDraw} fill="#7CF0A8" />
               </svg>
-              <div style={{ fontSize: 15, opacity: 0.92, fontWeight: 500 }}>
-                Серверный Ray-Casting • защита от Mock Location
+              <div style={{ fontSize: 15, color: "#DCE5FF", fontWeight: 500 }}>
+                Основная школа + филиалы №2..N • Защита от Mock GPS
               </div>
             </motion.div>
 
-            {/* Карточка 2: Белая — Excel / Word / Google Sheets импорт */}
+            {/* Карточка 2: Белая — Предупредить школу и опоздания */}
             <motion.div
               style={{
-                borderRadius: 24,
-                padding: 32,
+                borderRadius: 26,
+                padding: 30,
                 backgroundColor: "#ffffff",
-                color: "#0f172a",
+                color: "#111318",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
@@ -254,28 +284,28 @@ export const Scene3MobileAndBento: React.FC = () => {
               }}
             >
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#1d4ed8" }}>
-                  МАССОВЫЙ ИМПОРТ
+                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#2D5BEF" }}>
+                  ЗАЯВКИ И УВЕДОМЛЕНИЯ
                 </div>
-                <div style={{ fontSize: 30, fontWeight: 800, marginTop: 8, letterSpacing: "-0.02em", display: "flex", alignItems: "center", gap: 10 }}>
-                  <FileSpreadsheet size={28} color="#1d4ed8" />
-                  Excel · Word · Sheets
+                <div style={{ fontSize: 30, fontWeight: 700, marginTop: 8, letterSpacing: "-0.02em", display: "flex", alignItems: "center", gap: 10 }}>
+                  <CalendarClock size={28} color="#2D5BEF" />
+                  Предупредить школу
                 </div>
               </div>
-              <ImportPreviewMini frame={bentoFrame} />
-              <div style={{ fontSize: 14, color: "#475569", fontWeight: 500 }}>
-                Авто-логины из одних имён и выгрузка паролей в .xlsx
+              <RequestsPreviewMini frame={bentoFrame} />
+              <div style={{ fontSize: 14, color: "#5A606C", fontWeight: 500 }}>
+                Причина опоздания, отгул и ручная отметка при сбое GPS
               </div>
             </motion.div>
 
-            {/* Карточка 3: Тёмная — Face ID & Отпечаток */}
+            {/* Карточка 3: Тёмная — Камера + 128-D Распознавание */}
             <motion.div
               style={{
-                borderRadius: 24,
-                padding: 32,
-                backgroundColor: "#0f172a",
-                border: "1px solid rgba(148, 163, 184, 0.18)",
-                color: "#f8fafc",
+                borderRadius: 26,
+                padding: 30,
+                backgroundColor: "#0E172C",
+                border: "1px solid #1E2D4F",
+                color: "#ffffff",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
@@ -284,39 +314,65 @@ export const Scene3MobileAndBento: React.FC = () => {
               }}
             >
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#60a5fa" }}>
-                  БИОМЕТРИЯ И БЕЗОПАСНОСТЬ
+                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#60A5FA" }}>
+                  СВЕРКА ЛИЦА ПО КАМЕРЕ
                 </div>
-                <div style={{ fontSize: 34, fontWeight: 800, marginTop: 8 }}>Face ID &amp; Отпечаток</div>
+                <div style={{ fontSize: 32, fontWeight: 700, marginTop: 8, display: "flex", alignItems: "center", gap: 10 }}>
+                  <ScanFace size={28} color="#60A5FA" />
+                  Вектор 128-D
+                </div>
               </div>
               <div
                 style={{
                   alignSelf: "center",
-                  width: 112,
-                  height: 112,
-                  borderRadius: 28,
-                  background: "linear-gradient(135deg, rgba(37, 99, 235, 0.25), rgba(56, 189, 248, 0.12))",
-                  border: "1px solid rgba(96, 165, 250, 0.45)",
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: "center",
+                  gap: 18,
                 }}
               >
-                <Fingerprint size={58} color="#60a5fa" />
+                <YaZdesLogo size={96} inverted />
+                <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+                  <span
+                    style={{
+                      padding: "6px 12px",
+                      borderRadius: 9999,
+                      backgroundColor: "rgba(31, 157, 91, 0.22)",
+                      border: "1px solid rgba(52, 211, 153, 0.45)",
+                      color: "#6EE7B7",
+                      fontSize: 13,
+                      fontWeight: 700,
+                    }}
+                  >
+                    ✓ 2 живых кадра
+                  </span>
+                  <span
+                    style={{
+                      padding: "6px 12px",
+                      borderRadius: 9999,
+                      backgroundColor: "rgba(45, 91, 239, 0.24)",
+                      border: "1px solid rgba(96, 165, 250, 0.45)",
+                      color: "#93C5FD",
+                      fontSize: 13,
+                      fontWeight: 700,
+                    }}
+                  >
+                    ⚡ Предзагрузка моделей
+                  </span>
+                </div>
               </div>
-              <div style={{ fontSize: 15, color: "#94a3b8" }}>
-                iCloud Keychain • WebAuthn • Android Class 3
+              <div style={{ fontSize: 14.5, color: "#94A3B8" }}>
+                Мгновенный старт на iOS Safari • Без хранения фото
               </div>
             </motion.div>
 
-            {/* Карточка 4: Интерактивное назначение ролей (курсор кликает на кадре 225!) */}
+            {/* Карточка 4: Интерактивное разделение ролей RBAC (клик на 225f!) */}
             <motion.div
               style={{
-                borderRadius: 24,
-                padding: 32,
-                backgroundColor: "#0b1120",
-                border: isAdminSelected ? "1px solid rgba(52, 211, 153, 0.45)" : "1px solid rgba(148, 163, 184, 0.18)",
-                color: "#f8fafc",
+                borderRadius: 26,
+                padding: 30,
+                backgroundColor: "#0B1122",
+                border: isAdminSelected ? "1.5px solid #34D399" : "1px solid #1E2D4F",
+                color: "#ffffff",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
@@ -325,29 +381,28 @@ export const Scene3MobileAndBento: React.FC = () => {
               }}
             >
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#38bdf8" }}>
-                  УПРАВЛЕНИЕ ДОСТУПОМ
+                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#60A5FA" }}>
+                  РАЗГРАНИЧЕНИЕ ПРАВ (RBAC)
                 </div>
-                <div style={{ fontSize: 32, fontWeight: 800, marginTop: 8, display: "flex", alignItems: "center", gap: 10 }}>
-                  <UserCheck size={28} color="#38bdf8" />
-                  Роли в 1 клик
+                <div style={{ fontSize: 32, fontWeight: 700, marginTop: 8, display: "flex", alignItems: "center", gap: 10 }}>
+                  <UserCheck size={28} color="#60A5FA" />
+                  3 уровня доступа
                 </div>
               </div>
 
-              {/* Переключатель Учитель -> Завуч */}
               <div
                 style={{
                   alignSelf: "center",
-                  padding: "14px 22px",
+                  padding: "13px 20px",
                   borderRadius: 9999,
-                  backgroundColor: isAdminSelected ? "rgba(6, 78, 59, 0.65)" : "#1e293b",
-                  border: isAdminSelected ? "1.5px solid #34d399" : "1.5px solid #475569",
+                  backgroundColor: isAdminSelected ? "rgba(6, 78, 59, 0.65)" : "#15213D",
+                  border: isAdminSelected ? "1.5px solid #34D399" : "1.5px solid #3B5387",
                   display: "flex",
                   alignItems: "center",
-                  gap: 14,
-                  fontSize: 17,
+                  gap: 13,
+                  fontSize: 16,
                   fontWeight: 700,
-                  color: isAdminSelected ? "#6ee7b7" : "#e2e8f0",
+                  color: isAdminSelected ? "#6EE7B7" : "#E2E8F0",
                 }}
               >
                 <span
@@ -355,7 +410,7 @@ export const Scene3MobileAndBento: React.FC = () => {
                     width: 46,
                     height: 26,
                     borderRadius: 9999,
-                    backgroundColor: isAdminSelected ? "#10b981" : "#475569",
+                    backgroundColor: isAdminSelected ? "#1F9D5B" : "#475569",
                     position: "relative",
                     display: "inline-block",
                   }}
@@ -372,22 +427,22 @@ export const Scene3MobileAndBento: React.FC = () => {
                     }}
                   />
                 </span>
-                {isAdminSelected ? "РОЛЬ: ЗАВУЧ / АДМИН" : "РОЛЬ: УЧИТЕЛЬ"}
+                {isAdminSelected ? "ЗАВУЧ: ТОЛЬКО ОТЧЁТЫ" : "УЧИТЕЛЬ: ОТМЕТКА"}
               </div>
 
-              <div style={{ fontSize: 15, color: "#94a3b8" }}>
-                Учитель · Завуч · Разработчик (Edge Function v7)
+              <div style={{ fontSize: 14.5, color: "#94A3B8" }}>
+                Учитель · Завуч (Отчёты) · Разработчик (Полный доступ)
               </div>
             </motion.div>
 
-            {/* Карточка 5: Консоль разработчика /dev и ПДн */}
+            {/* Карточка 5: Отчёты, Excel, PDF и Паспорт проекта */}
             <motion.div
               style={{
-                borderRadius: 24,
-                padding: 32,
-                backgroundColor: "#0f172a",
-                border: "1px solid rgba(148, 163, 184, 0.18)",
-                color: "#f8fafc",
+                borderRadius: 26,
+                padding: 30,
+                backgroundColor: "#0E172C",
+                border: "1px solid #1E2D4F",
+                color: "#ffffff",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
@@ -396,19 +451,19 @@ export const Scene3MobileAndBento: React.FC = () => {
               }}
             >
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#a78bfa" }}>
-                  ТЕЛЕМЕТРИЯ И ЗАЩИТА ПДН
+                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#7CF0A8" }}>
+                  АНАЛИТИКА И ДОКУМЕНТЫ
                 </div>
-                <div style={{ fontSize: 32, fontWeight: 800, marginTop: 8, display: "flex", alignItems: "center", gap: 10 }}>
-                  <Shield size={28} color="#a78bfa" />
-                  Консоль /dev
+                <div style={{ fontSize: 32, fontWeight: 700, marginTop: 8, display: "flex", alignItems: "center", gap: 10 }}>
+                  <FileSpreadsheet size={28} color="#34D399" />
+                  Табель, Excel и PDF
                 </div>
               </div>
 
-              {/* Эквалайзер активности как в референсе 00:22 */}
-              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 9, height: 110 }}>
-                {[42, 74, 58, 96, 68, 108, 80, 54, 92, 62, 86, 48].map((baseH, i) => {
-                  const wave = Math.sin(bentoFrame / 7 + i * 0.6) * 0.28 + 0.78;
+              {/* Живой график посещаемости */}
+              <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 10, height: 112 }}>
+                {[56, 82, 68, 98, 76, 108, 88, 64, 96, 72, 92, 60].map((baseH, i) => {
+                  const wave = Math.sin(bentoFrame / 7 + i * 0.6) * 0.25 + 0.8;
                   return (
                     <div
                       key={i}
@@ -418,26 +473,26 @@ export const Scene3MobileAndBento: React.FC = () => {
                         borderRadius: 6,
                         background:
                           i % 3 === 0
-                            ? "linear-gradient(180deg, #38bdf8, #2563eb)"
-                            : "linear-gradient(180deg, #818cf8, #4f46e5)",
+                            ? "linear-gradient(180deg, #7CF0A8, #1F9D5B)"
+                            : "linear-gradient(180deg, #60A5FA, #2D5BEF)",
                       }}
                     />
                   );
                 })}
               </div>
 
-              <div style={{ fontSize: 15, color: "#94a3b8" }}>
-                Маскировка email и автоматическая очистка токенов
+              <div style={{ fontSize: 14.5, color: "#94A3B8" }}>
+                Выгрузка .xlsx • Печать ведомостей • Паспорт проекта PDF
               </div>
             </motion.div>
 
-            {/* Карточка 6: Белая — Все платформы и автообновление APK */}
+            {/* Карточка 6: Белая — Все платформы */}
             <motion.div
               style={{
-                borderRadius: 24,
-                padding: 32,
+                borderRadius: 26,
+                padding: 30,
                 backgroundColor: "#ffffff",
-                color: "#0f172a",
+                color: "#111318",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
@@ -446,19 +501,19 @@ export const Scene3MobileAndBento: React.FC = () => {
               }}
             >
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#1d4ed8" }}>
+                <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", color: "#2D5BEF" }}>
                   ВСЕ ПЛАТФОРМЫ
                 </div>
-                <div style={{ fontSize: 32, fontWeight: 800, marginTop: 8, display: "flex", alignItems: "center", gap: 10 }}>
-                  <Smartphone size={28} color="#1d4ed8" />
+                <div style={{ fontSize: 32, fontWeight: 700, marginTop: 8, display: "flex", alignItems: "center", gap: 10 }}>
+                  <Smartphone size={28} color="#2D5BEF" />
                   iPhone · Android · ПК
                 </div>
               </div>
 
               <PlatformsPreviewMini />
 
-              <div style={{ fontSize: 14, color: "#475569", fontWeight: 500 }}>
-                Safari PWA • Android APK с автоуведомлением об обновлении
+              <div style={{ fontSize: 14, color: "#5A606C", fontWeight: 500 }}>
+                Установка на экран Домой без App Store и Google Play
               </div>
             </motion.div>
           </div>
@@ -467,7 +522,7 @@ export const Scene3MobileAndBento: React.FC = () => {
           <AnimatedCursor
             waypoints={[
               { frame: 185, x: 960, y: 360 },
-              { frame: 218, x: 356, y: 742 },
+              { frame: 218, x: 356, y: 778 },
             ]}
             clickFrames={[225]}
             fadeOutAt={265}

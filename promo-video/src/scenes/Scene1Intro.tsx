@@ -2,7 +2,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { AnimatedCursor } from "../components/Cursor";
-import { GlowBackdrop, MacWindow, PhoneFrame } from "../components/DeviceFrames";
+import { APP_URL, GlowBackdrop, MacWindow, PhoneFrame } from "../components/DeviceFrames";
 import { GeofenceMapScreen } from "../components/screens/GeofenceMapScreen";
 import { LoginScreen } from "../components/screens/LoginScreen";
 import { MobileCheckinScreen } from "../components/screens/MobileCheckinScreen";
@@ -10,20 +10,20 @@ import { PresenceDashboardScreen } from "../components/screens/PresenceDashboard
 
 /**
  * Сцена 1 (0–4с / 0–240 кадров):
- * 0–75f   : Герой из 3 устройств (ПК Дашборд, iPhone, ПК Карта) на тёмном фоне + пружинный заезд
- * 75–125f : Белый кинематографичный текст («Точность и порядок в один клик.») как в референсе
- * 125–240f: Экран входа + плавный наезд камеры (scale + translate) на кнопку «Войти в панель» + клик курсора
+ * 0–76f   : Hero из 3 устройств нового дизайна «Я Здесь» (Сегодня, iPhone Главная, Филиалы и карта)
+ * 76–126f : Белый кинематографичный экран («Быстрее, точнее, прозрачнее.»)
+ * 126–240f: Новый экран входа «Я Здесь» + плавный наезд камеры на кнопку «Войти» + клик курсора
  */
 export const Scene1Intro: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Фаза A: 3 устройства (0..75f)
+  // Фаза A: 3 устройства (0..76f)
   const heroTitleIn = spring({ frame, fps, config: { damping: 16, stiffness: 120 } });
   const leftWindowIn = spring({ frame: Math.max(0, frame - 6), fps, config: { damping: 15, stiffness: 105 } });
   const rightWindowIn = spring({ frame: Math.max(0, frame - 10), fps, config: { damping: 15, stiffness: 105 } });
   const phoneIn = spring({ frame: Math.max(0, frame - 14), fps, config: { damping: 14, stiffness: 115 } });
-  const heroScale = interpolate(frame, [0, 75], [0.97, 1.04], {
+  const heroScale = interpolate(frame, [0, 76], [0.97, 1.04], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
@@ -32,7 +32,7 @@ export const Scene1Intro: React.FC = () => {
     extrapolateRight: "clamp",
   });
 
-  // Фаза B: Белый кинетический экран (75..125f)
+  // Фаза B: Белый кинетический экран (75..126f)
   const whiteEnter = frame >= 73 && frame < 128;
   const punchSpring = spring({
     frame: Math.max(0, frame - 76),
@@ -56,10 +56,9 @@ export const Scene1Intro: React.FC = () => {
     fps,
     config: { damping: 20, stiffness: 75, mass: 1.1 },
   });
-  const camScale = interpolate(cameraZoomProgress, [0, 1], [1.0, 1.56]);
-  const camTranslateY = interpolate(cameraZoomProgress, [0, 1], [0, -155]);
+  const camScale = interpolate(cameraZoomProgress, [0, 1], [1.0, 1.32]);
+  const camTranslateY = interpolate(cameraZoomProgress, [0, 1], [0, -68]);
 
-  // Вспышка кнопки после клика на кадре 192 (loginFrame === 67)
   const clickGlow = interpolate(frame, [191, 196, 220], [0, 1, 0.25], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -70,7 +69,7 @@ export const Scene1Intro: React.FC = () => {
   });
 
   return (
-    <AbsoluteFill style={{ backgroundColor: "#020617", opacity: sceneExitOpacity }}>
+    <AbsoluteFill style={{ backgroundColor: "#040814", opacity: sceneExitOpacity }}>
       {/* ФАЗА A: Hero из 3 устройств */}
       {frame < 80 && (
         <AbsoluteFill style={{ opacity: heroExitOpacity }}>
@@ -88,7 +87,7 @@ export const Scene1Intro: React.FC = () => {
           >
             <motion.div
               style={{
-                marginTop: 94,
+                marginTop: 86,
                 textAlign: "center",
                 opacity: heroTitleIn,
                 transform: `translateY(${interpolate(heroTitleIn, [0, 1], [28, 0])}px)`,
@@ -99,28 +98,27 @@ export const Scene1Intro: React.FC = () => {
                   fontSize: 64,
                   fontWeight: 800,
                   letterSpacing: "-0.03em",
-                  color: "#f8fafc",
+                  color: "#ffffff",
                   lineHeight: 1.08,
                 }}
               >
-                Учёт времени учителей{" "}
-                <span style={{ color: "#60a5fa" }}>нового уровня</span>
+                «Я Здесь» — <span style={{ color: "#60A5FA" }}>контроль нового уровня</span>
               </div>
               <div
                 style={{
                   marginTop: 14,
                   fontSize: 22,
                   fontWeight: 500,
-                  color: "#94a3b8",
+                  color: "#CBD5E1",
                 }}
               >
-                Геозона на карте • Face ID и отпечаток • Импорт из Excel и Google Таблиц
+                Камера и лицо • Филиалы на карте • Раздельные роли • Отчёты завучу
               </div>
             </motion.div>
 
             {/* 3 плавающих устройства */}
             <div style={{ position: "relative", width: 1700, height: 700, marginTop: 34 }}>
-              {/* Левый экран: Тёмный монитор присутствия */}
+              {/* Левый экран: Обновлённая панель «Сегодня» */}
               <motion.div
                 style={{
                   position: "absolute",
@@ -130,12 +128,12 @@ export const Scene1Intro: React.FC = () => {
                   transform: `translateY(${interpolate(leftWindowIn, [0, 1], [110, 0])}px) rotate(-1.5deg)`,
                 }}
               >
-                <MacWindow width={760} theme="dark" url="classcheck-school.netlify.app/presence">
+                <MacWindow width={760} theme="light" url={`${APP_URL}/presence`}>
                   <PresenceDashboardScreen scale={760 / 1320} radarFrame={frame} />
                 </MacWindow>
               </motion.div>
 
-              {/* Правый экран: Спутниковая карта и 5-угольник */}
+              {/* Правый экран: Настройки школы и филиалов */}
               <motion.div
                 style={{
                   position: "absolute",
@@ -145,24 +143,24 @@ export const Scene1Intro: React.FC = () => {
                   transform: `translateY(${interpolate(rightWindowIn, [0, 1], [110, 0])}px) rotate(1.5deg)`,
                 }}
               >
-                <MacWindow width={760} theme="dark" url="classcheck-school.netlify.app/settings">
+                <MacWindow width={760} theme="light" url={`${APP_URL}/settings`}>
                   <GeofenceMapScreen scale={760 / 1320} polyProgress={1} radarFrame={frame} />
                 </MacWindow>
               </motion.div>
 
-              {/* Центральный iPhone поверх */}
+              {/* Центральный iPhone поверх — новый дизайн 01-home */}
               <motion.div
                 style={{
                   position: "absolute",
                   left: "50%",
-                  top: 30,
+                  top: 26,
                   opacity: phoneIn,
                   transform: `translateX(-50%) translateY(${interpolate(phoneIn, [0, 1], [140, 0])}px)`,
                   zIndex: 20,
                 }}
               >
                 <PhoneFrame width={295} variant="iphone">
-                  <MobileCheckinScreen platform="iphone" width={295} pulseFrame={frame} />
+                  <MobileCheckinScreen platform="iphone" width={295} pulseFrame={frame} variant="home" />
                 </PhoneFrame>
               </motion.div>
             </div>
@@ -170,7 +168,7 @@ export const Scene1Intro: React.FC = () => {
         </AbsoluteFill>
       )}
 
-      {/* ФАЗА B: Контрастный белый экран (00:02 как в референсе) */}
+      {/* ФАЗА B: Контрастный белый экран */}
       {whiteEnter && (
         <AbsoluteFill
           style={{
@@ -183,20 +181,20 @@ export const Scene1Intro: React.FC = () => {
         >
           <motion.div
             style={{
-              fontSize: 82,
+              fontSize: 80,
               fontWeight: 800,
               letterSpacing: "-0.035em",
-              color: "#0f172a",
+              color: "#111318",
               transform: `scale(${interpolate(punchSpring, [0, 1], [0.92, 1])})`,
               opacity: punchSpring,
             }}
           >
-            Точность и порядок <span style={{ color: "#1d4ed8" }}>в один клик.</span>
+            Быстрее, точнее, <span style={{ color: "#2D5BEF" }}>прозрачнее.</span>
           </motion.div>
         </AbsoluteFill>
       )}
 
-      {/* ФАЗА C: Окно входа + наезд виртуальной камеры на «Войти в панель» + клик */}
+      {/* ФАЗА C: Обновлённый экран входа + зум + клик */}
       {frame >= 122 && (
         <AbsoluteFill>
           <GlowBackdrop variant="dark" />
@@ -213,21 +211,21 @@ export const Scene1Intro: React.FC = () => {
             <div
               style={{
                 position: "absolute",
-                top: 48,
+                top: 46,
                 left: "50%",
                 transform: "translateX(-50%)",
                 padding: "8px 18px",
                 borderRadius: 9999,
-                backgroundColor: "rgba(15, 37, 71, 0.85)",
-                border: "1px solid rgba(59, 130, 246, 0.35)",
-                color: "#93c5fd",
-                fontSize: 15,
+                backgroundColor: "rgba(42, 87, 236, 0.22)",
+                border: "1px solid rgba(96, 165, 250, 0.4)",
+                color: "#DCE5FF",
+                fontSize: 14.5,
                 fontWeight: 600,
                 letterSpacing: "0.06em",
                 opacity: loginAppear,
               }}
             >
-              ICLOUD KEYCHAIN • FACE ID • GOOGLE PASSWORD MANAGER
+              КАМЕРА + GPS • 3 РОЛИ ДОСТУПА • ЕДИНЫЙ СТИЛЬ
             </div>
 
             {/* Окно браузера со сценой входа (1180x737.5) */}
@@ -240,16 +238,16 @@ export const Scene1Intro: React.FC = () => {
                 transform: `translateY(${interpolate(loginAppear, [0, 1], [70, 0])}px)`,
               }}
             >
-              <MacWindow width={1180} theme="light" url="classcheck-school.netlify.app">
+              <MacWindow width={1180} theme="light" url={APP_URL}>
                 <LoginScreen clickGlow={clickGlow} pressed={frame >= 191 && frame <= 198} />
               </MacWindow>
             </motion.div>
 
-            {/* Курсор внутри координат камеры: бьёт точно в центр кнопки «Войти в панель» (960, 674) */}
+            {/* Курсор внутри координат камеры: бьёт точно в кнопку «Войти» */}
             <AnimatedCursor
               waypoints={[
-                { frame: 145, x: 1320, y: 810 },
-                { frame: 186, x: 960, y: 674 },
+                { frame: 145, x: 1320, y: 820 },
+                { frame: 186, x: 960, y: 700 },
               ]}
               clickFrames={[192]}
               inverseScale={1 / camScale}

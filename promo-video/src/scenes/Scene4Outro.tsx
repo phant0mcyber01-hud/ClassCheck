@@ -1,14 +1,15 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { AbsoluteFill, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { AnimatedCursor } from "../components/Cursor";
-import { GlowBackdrop } from "../components/DeviceFrames";
+import { APP_URL, GlowBackdrop } from "../components/DeviceFrames";
+import { YaZdesLogo } from "../components/screens/SharedSidebar";
 
 /**
  * Сцена 4 (15–18с / локально 0–180f):
  * 0–42f   : Белый ударный кадр «Точность до метра.»
- * 42–84f  : Тёмный ударный кадр «Создано для современных школ.»
- * 84–180f : Финальный бренд-экран с эмблемой ClassCheck, заголовком и кнопкой ссылки с курсором
+ * 42–84f  : Тёмный ударный кадр «Порядок в каждой школе.»
+ * 84–180f : Финальный бренд-экран «Я Здесь» с логотипом, фичами и CTA-кнопкой
  */
 export const Scene4Outro: React.FC = () => {
   const frame = useCurrentFrame();
@@ -42,7 +43,7 @@ export const Scene4Outro: React.FC = () => {
               fontSize: 88,
               fontWeight: 800,
               letterSpacing: "-0.035em",
-              color: "#0f172a",
+              color: "#111318",
               opacity: punch1,
               transform: `scale(${interpolate(punch1, [0, 1], [0.92, 1])})`,
             }}
@@ -56,7 +57,7 @@ export const Scene4Outro: React.FC = () => {
       {frame >= 42 && frame < 84 && (
         <AbsoluteFill
           style={{
-            backgroundColor: "#020617",
+            backgroundColor: "#040814",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -67,20 +68,20 @@ export const Scene4Outro: React.FC = () => {
               fontSize: 82,
               fontWeight: 800,
               letterSpacing: "-0.035em",
-              color: "#f8fafc",
+              color: "#ffffff",
               opacity: punch2,
               transform: `scale(${interpolate(punch2, [0, 1], [0.92, 1])})`,
             }}
           >
-            Создано для <span style={{ color: "#3b82f6" }}>современных школ.</span>
+            Порядок в <span style={{ color: "#3D6EF5" }}>каждой школе.</span>
           </motion.div>
         </AbsoluteFill>
       )}
 
-      {/* 84–180f: Финал с логотипом ClassCheck */}
+      {/* 84–180f: Финал с логотипом «Я Здесь» */}
       {frame >= 84 && (
         <AbsoluteFill>
-          <GlowBackdrop variant="dark" />
+          <GlowBackdrop variant="brand" />
           <div
             style={{
               position: "relative",
@@ -94,27 +95,18 @@ export const Scene4Outro: React.FC = () => {
               opacity: finalEnter,
             }}
           >
-            {/* Логотип */}
             <motion.div
               style={{
-                width: 96,
-                height: 96,
-                borderRadius: 24,
-                background: "linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                boxShadow: "0 0 60px rgba(37, 99, 235, 0.55), inset 0 1px 1px rgba(255,255,255,0.28)",
                 transform: `scale(${interpolate(finalEnter, [0, 1], [0.78, 1])}) translateY(${interpolate(finalEnter, [0, 1], [24, 0])}px)`,
-                marginBottom: 34,
+                marginBottom: 30,
               }}
             >
-              <img src={staticFile("assets/icon.svg")} alt="ClassCheck" style={{ width: 54, height: 54 }} />
+              <YaZdesLogo size={108} />
             </motion.div>
 
             <motion.div
               style={{
-                fontSize: 86,
+                fontSize: 92,
                 fontWeight: 800,
                 letterSpacing: "-0.035em",
                 color: "#ffffff",
@@ -122,19 +114,19 @@ export const Scene4Outro: React.FC = () => {
                 transform: `translateY(${interpolate(finalEnter, [0, 1], [22, 0])}px)`,
               }}
             >
-              ClassCheck
+              Я Здесь
             </motion.div>
 
             <motion.div
               style={{
-                marginTop: 14,
-                fontSize: 28,
+                marginTop: 16,
+                fontSize: 27,
                 fontWeight: 500,
-                color: "#94a3b8",
+                color: "#DCE5FF",
                 transform: `translateY(${interpolate(finalEnter, [0, 1], [18, 0])}px)`,
               }}
             >
-              Школьный Табель • iPhone PWA • Android APK • Панель завуча
+              Камера + Лицо • Филиалы на карте • Отчёты завучу и Excel
             </motion.div>
 
             {/* Белая pill-кнопка CTA */}
@@ -144,35 +136,35 @@ export const Scene4Outro: React.FC = () => {
                 padding: "18px 36px",
                 borderRadius: 9999,
                 backgroundColor: "#ffffff",
-                color: "#0f172a",
-                fontSize: 22,
+                color: "#111318",
+                fontSize: 21,
                 fontWeight: 700,
-                boxShadow: "0 20px 50px rgba(37, 99, 235, 0.35)",
+                boxShadow: "0 20px 55px rgba(4, 8, 20, 0.35)",
                 opacity: ctaSpring,
                 transform: `scale(${interpolate(ctaSpring, [0, 1], [0.9, 1]) * ctaHoverClick})`,
               }}
             >
-              classcheck-school.netlify.app →
+              {APP_URL} →
             </motion.div>
 
             <div
               style={{
                 position: "absolute",
-                bottom: 52,
+                bottom: 48,
                 fontSize: 13,
                 fontWeight: 600,
                 letterSpacing: "0.24em",
-                color: "#64748b",
+                color: "rgba(220, 229, 255, 0.72)",
               }}
             >
-              ACADEMIC NAVY EDITION • 1920×1080 • 60 FPS
+              АИС «Я ЗДЕСЬ» • 1920×1080 • 60 FPS
             </div>
           </div>
 
           <AnimatedCursor
             waypoints={[
               { frame: 105, x: 1280, y: 920 },
-              { frame: 138, x: 1030, y: 718 },
+              { frame: 138, x: 1030, y: 726 },
             ]}
             clickFrames={[143]}
           />

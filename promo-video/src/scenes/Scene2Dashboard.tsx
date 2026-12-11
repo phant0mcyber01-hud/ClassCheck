@@ -3,28 +3,25 @@ import { motion } from "framer-motion";
 import { CheckCircle2, MapPin, ShieldCheck } from "lucide-react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { AnimatedCursor } from "../components/Cursor";
-import { GlowBackdrop, MacWindow } from "../components/DeviceFrames";
+import { APP_URL, GlowBackdrop, MacWindow } from "../components/DeviceFrames";
 import { GeofenceMapScreen } from "../components/screens/GeofenceMapScreen";
 import { PresenceDashboardScreen } from "../components/screens/PresenceDashboardScreen";
 
 /**
- * Сцена 2 (4–10с / 240–600f локально 0–360f):
- * 0–100f  : Появление главного тёмного дашборда (Монитор присутствия) с мягким 3D-наклоном
- * 100–220f: Макро-наезд виртуальной камеры (scale + translate) на «+ Добавить отметку»,
- *           клик курсора и всплывающее изумрудное уведомление «Приход подтверждён»
- * 220–360f: Плавный переход на спутниковую карту со 5-угольной геозоной и карточкой характеристик
+ * Сцена 2 (4–10с / локально 0–360f):
+ * 0–225f  : Обновлённый экран «Сегодня» (градиент + белые карточки + филиалы) + зум и клик по «Отметить вручную»
+ * 225–360f: Настройки школы и добавление филиалов на спутниковой карте Esri с 5-угольной геозоной
  */
 export const Scene2Dashboard: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Вход сцены
   const enterOpacity = interpolate(frame, [0, 14], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  // --- Подсцена 2A: Монитор присутствия + макро-зум (0..225f) ---
+  // --- Подсцена 2A: Панель «Сегодня» + зум + клик (0..225f) ---
   const tiltIn = spring({ frame, fps, config: { damping: 18, stiffness: 95 } });
   const zoomToBtn = spring({
     frame: Math.max(0, frame - 92),
@@ -32,11 +29,11 @@ export const Scene2Dashboard: React.FC = () => {
     config: { damping: 20, stiffness: 68, mass: 1.15 },
   });
 
-  const tiltDeg = interpolate(tiltIn, [0, 1], [9, 0]);
+  const tiltDeg = interpolate(tiltIn, [0, 1], [8, 0]);
   const baseScale = interpolate(tiltIn, [0, 1], [0.9, 1]);
-  const macroScale = interpolate(zoomToBtn, [0, 1], [1, 1.82]);
-  const macroX = interpolate(zoomToBtn, [0, 1], [0, -410]);
-  const macroY = interpolate(zoomToBtn, [0, 1], [0, 275]);
+  const macroScale = interpolate(zoomToBtn, [0, 1], [1, 1.62]);
+  const macroX = interpolate(zoomToBtn, [0, 1], [0, -355]);
+  const macroY = interpolate(zoomToBtn, [0, 1], [0, 210]);
 
   const toastSpring = spring({
     frame: Math.max(0, frame - 156),
@@ -49,7 +46,7 @@ export const Scene2Dashboard: React.FC = () => {
     extrapolateRight: "clamp",
   });
 
-  // --- Подсцена 2B: Спутниковая карта с 5-угольной геозоной (222..360f) ---
+  // --- Подсцена 2B: Настройки филиалов и спутниковая карта (222..360f) ---
   const mapEnter = spring({
     frame: Math.max(0, frame - 222),
     fps,
@@ -60,9 +57,9 @@ export const Scene2Dashboard: React.FC = () => {
     fps,
     config: { damping: 22, stiffness: 65, mass: 1.1 },
   });
-  const mapCamScale = interpolate(mapZoom, [0, 1], [1.0, 1.46]);
-  const mapCamX = interpolate(mapZoom, [0, 1], [0, -295]);
-  const mapCamY = interpolate(mapZoom, [0, 1], [0, -45]);
+  const mapCamScale = interpolate(mapZoom, [0, 1], [1.0, 1.28]);
+  const mapCamX = interpolate(mapZoom, [0, 1], [0, -165]);
+  const mapCamY = interpolate(mapZoom, [0, 1], [0, 20]);
 
   const mapBadgeSpring = spring({
     frame: Math.max(0, frame - 266),
@@ -84,7 +81,7 @@ export const Scene2Dashboard: React.FC = () => {
     <AbsoluteFill style={{ opacity: enterOpacity * sceneExit }}>
       <GlowBackdrop variant="dark" />
 
-      {/* ПОДСЦЕНА 2A: Главный дашборд + макро-зум + клик + тост */}
+      {/* ПОДСЦЕНА 2A: Панель «Сегодня» + клик + уведомление */}
       {frame < 232 && (
         <AbsoluteFill style={{ opacity: dashFadeOut }}>
           <div
@@ -107,62 +104,55 @@ export const Scene2Dashboard: React.FC = () => {
                 gap: 10,
                 padding: "7px 18px",
                 borderRadius: 9999,
-                backgroundColor: "rgba(15, 37, 71, 0.85)",
-                border: "1px solid rgba(56, 189, 248, 0.35)",
-                color: "#e2e8f0",
+                backgroundColor: "rgba(42, 87, 236, 0.24)",
+                border: "1px solid rgba(96, 165, 250, 0.4)",
+                color: "#E2E8F0",
                 fontSize: 14,
                 fontWeight: 600,
                 letterSpacing: "0.05em",
                 opacity: 1 - zoomToBtn,
               }}
             >
-              <span style={{ width: 8, height: 8, borderRadius: "9999px", backgroundColor: "#34d399" }} />
-              ЖИВОЙ МОНИТОР ПРИСУТСТВИЯ • SUPABASE REALTIME
+              <span style={{ width: 8, height: 8, borderRadius: "9999px", backgroundColor: "#7CF0A8" }} />
+              СЕГОДНЯ В ШКОЛЕ • ОБНОВЛЕНИЕ REALTIME
             </div>
 
-            {/* MacWindow: 1320 x 825 (1440x900) => left=300, top=108 */}
             <motion.div style={{ position: "absolute", left: 300, top: 108 }}>
-              <MacWindow width={1320} theme="dark" url="classcheck-school.netlify.app/presence">
+              <MacWindow width={1320} theme="light" url={`${APP_URL}/presence`}>
                 <PresenceDashboardScreen
                   clicked={frame >= 153}
                   clickPulse={toastSpring}
                   radarFrame={frame}
                 />
 
-                {/* Изумрудная всплывающая карточка после клика по «+ Добавить отметку» */}
+                {/* Изумрудная карточка-подтверждение */}
                 {frame >= 155 && (
                   <motion.div
                     style={{
                       position: "absolute",
-                      right: 26,
-                      top: 88,
-                      padding: "12px 16px",
-                      borderRadius: 12,
-                      background: "rgba(6, 78, 59, 0.96)",
-                      border: "1px solid rgba(52, 211, 153, 0.55)",
-                      boxShadow: "0 20px 45px rgba(0, 0, 0, 0.55)",
+                      right: 32,
+                      top: 148,
+                      zIndex: 40,
+                      padding: "14px 20px",
+                      borderRadius: 16,
+                      backgroundColor: "#0B1428",
+                      border: "2px solid #1F9D5B",
+                      boxShadow: "0 22px 50px rgba(4, 8, 20, 0.55)",
                       display: "flex",
                       alignItems: "center",
-                      gap: 10,
-                      color: "#ecfdf5",
+                      gap: 11,
+                      color: "#ffffff",
                       opacity: toastSpring,
-                      transform: `translateY(${interpolate(toastSpring, [0, 1], [-14, 0])}px) scale(${interpolate(toastSpring, [0, 1], [0.92, 1])})`,
+                      transform: `translateY(${interpolate(toastSpring, [0, 1], [-12, 0])}px) scale(${interpolate(toastSpring, [0, 1], [0.92, 1])})`,
                     }}
                   >
-                    <CheckCircle2 size={20} color="#34d399" style={{ flexShrink: 0 }} />
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 3,
-                        lineHeight: 1.35,
-                      }}
-                    >
-                      <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>
-                        Отметка зафиксирована сервером
+                    <CheckCircle2 size={21} color="#7CF0A8" style={{ flexShrink: 0 }} />
+                    <div style={{ lineHeight: 1.35 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: "nowrap" }}>
+                        Приход зафиксирован · Волкова Ольга
                       </div>
-                      <div style={{ fontSize: 11, color: "#a7f3d0", whiteSpace: "nowrap" }}>
-                        08:08 • FACE ID VERIFIED • AUDIT LOGGED
+                      <div style={{ fontSize: 11.5, color: "#A7F3D0", whiteSpace: "nowrap" }}>
+                        08:09 • Основной корпус • Аудит сохранён
                       </div>
                     </div>
                   </motion.div>
@@ -170,11 +160,11 @@ export const Scene2Dashboard: React.FC = () => {
               </MacWindow>
             </motion.div>
 
-            {/* Курсор внутри камеры -> кликает по «+ Добавить отметку» (1504, 192) */}
+            {/* Курсор внутри камеры -> кликает по «Отметить вручную» */}
             <AnimatedCursor
               waypoints={[
-                { frame: 105, x: 1120, y: 420 },
-                { frame: 146, x: 1504, y: 192 },
+                { frame: 105, x: 1140, y: 440 },
+                { frame: 146, x: 1500, y: 258 },
               ]}
               clickFrames={[152]}
               inverseScale={1 / (baseScale * macroScale)}
@@ -184,7 +174,7 @@ export const Scene2Dashboard: React.FC = () => {
         </AbsoluteFill>
       )}
 
-      {/* ПОДСЦЕНА 2B: Спутниковая карта + 5-угольная геозона */}
+      {/* ПОДСЦЕНА 2B: Филиалы школы + спутниковый контур */}
       {frame >= 220 && (
         <AbsoluteFill style={{ opacity: mapEnter }}>
           <div
@@ -204,52 +194,51 @@ export const Scene2Dashboard: React.FC = () => {
                 transform: `translateY(${interpolate(mapEnter, [0, 1], [55, 0])}px)`,
               }}
             >
-              <MacWindow width={1320} theme="dark" url="classcheck-school.netlify.app/settings">
+              <MacWindow width={1320} theme="light" url={`${APP_URL}/settings`}>
                 <GeofenceMapScreen polyProgress={polyProgress} radarFrame={frame} />
               </MacWindow>
             </motion.div>
           </div>
 
-          {/* Плавающая карточка-акцент в свободной правой зоне кадра (вне зума, чтобы не обрезалась) */}
+          {/* Плавающая карточка-акцент в свободной нижней правой зоне */}
           <motion.div
             style={{
               position: "absolute",
-              right: 52,
-              top: 68,
+              right: 48,
+              bottom: 44,
               padding: "16px 22px",
-              borderRadius: 16,
-              background: "rgba(15, 23, 42, 0.94)",
-              border: "1px solid rgba(59, 130, 246, 0.55)",
-              backdropFilter: "blur(14px)",
-              boxShadow: "0 24px 55px rgba(0, 0, 0, 0.55)",
+              borderRadius: 20,
+              background: "rgba(255, 255, 255, 0.97)",
+              border: "1px solid #DDE1E8",
+              boxShadow: "0 24px 55px rgba(16, 35, 120, 0.35)",
               display: "flex",
               alignItems: "center",
               gap: 14,
-              color: "#f8fafc",
+              color: "#111318",
               opacity: mapBadgeSpring,
               transform: `scale(${interpolate(mapBadgeSpring, [0, 1], [0.88, 1])}) translateY(${interpolate(mapBadgeSpring, [0, 1], [16, 0])}px)`,
             }}
           >
             <span
               style={{
-                width: 40,
-                height: 40,
-                borderRadius: 11,
-                background: "linear-gradient(135deg, #2563eb, #1e3a8a)",
+                width: 44,
+                height: 44,
+                borderRadius: 13,
+                background: "linear-gradient(135deg, #2A57EC, #1E42BD)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0,
               }}
             >
-              <MapPin size={21} color="#fff" />
+              <MapPin size={22} color="#ffffff" />
             </span>
             <div>
-              <div style={{ fontSize: 16, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-                Контур территории школы <ShieldCheck size={16} color="#34d399" />
+              <div style={{ fontSize: 16.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+                Несколько филиалов на карте <ShieldCheck size={17} color="#1F9D5B" />
               </div>
-              <div style={{ fontSize: 12.5, color: "#93c5fd", marginTop: 3 }}>
-                Спутник Esri • 4-угольник / 5-угольник • ~23 779 м²
+              <div style={{ fontSize: 13, color: "#5A606C", marginTop: 3 }}>
+                Основной корпус + Филиалы №2..N • Авто-поиск ближайшей зоны
               </div>
             </div>
           </motion.div>

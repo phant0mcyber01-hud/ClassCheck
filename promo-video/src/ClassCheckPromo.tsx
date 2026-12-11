@@ -11,19 +11,19 @@ const CHIME_FRAMES = [395, 827];
 const WHOOSH_FRAMES = [74, 124, 238, 462, 598, 734, 898, 982];
 
 /**
- * Полный промо-ролик ClassCheck (18 секунд при 60 FPS = 1080 кадров).
- * - Scene 1 (0–4с): Интро из 3 устройств + клик курсора по кнопке входа
- * - Scene 2 (4–10с): Макро-наезд на главный дашборд + спутниковая карта с 5-угольной геозоной
- * - Scene 3 (10–15с): Смартфоны (iPhone Face ID / Android) + 2×3 Bento-сетка фич
- * - Scene 4 (15–18с): Финальный бренд-экран с логотипом и CTA
+ * Промо-ролик АИС «Я Здесь» (18 секунд при 60 FPS = 1080 кадров).
+ * - Scene 1 (0–4с): Новый интерфейс «Я Здесь» на 3 устройствах + обновлённый экран входа
+ * - Scene 2 (4–10с): Панель «Сегодня» (реальное время) + мульти-филиалы и контур на карте Esri
+ * - Scene 3 (10–15с): Сканер лица по камере + экран успеха + 2×3 Bento-сетка фич и RBAC
+ * - Scene 4 (15–18с): Кинематографичный финал и бренд-экран «Я Здесь»
  */
 export const ClassCheckPromo: React.FC = () => {
   return (
     <MotionConfig reducedMotion="never">
       <AbsoluteFill
         style={{
-          backgroundColor: "#020617",
-          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          backgroundColor: "#040814",
+          fontFamily: '"Onest", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif',
         }}
       >
         <Sequence from={0} durationInFrames={1080} name="BGM Music">
@@ -56,16 +56,16 @@ export const ClassCheckPromo: React.FC = () => {
           </Sequence>
         ))}
 
-        <Sequence from={0} durationInFrames={240} name="1. Intro & Login Click">
+        <Sequence from={0} durationInFrames={240} name="1. Intro & New Login">
           <Scene1Intro />
         </Sequence>
-        <Sequence from={240} durationInFrames={360} name="2. Dashboard Macro Zoom & Polygon Map">
+        <Sequence from={240} durationInFrames={360} name="2. Presence & Multi-Branch Map">
           <Scene2Dashboard />
         </Sequence>
-        <Sequence from={600} durationInFrames={300} name="3. Mobile Phones & Bento Features">
+        <Sequence from={600} durationInFrames={300} name="3. Face Scan & Bento Features">
           <Scene3MobileAndBento />
         </Sequence>
-        <Sequence from={900} durationInFrames={180} name="4. Finale & Logo CTA">
+        <Sequence from={900} durationInFrames={180} name="4. Ya Zdes Finale">
           <Scene4Outro />
         </Sequence>
       </AbsoluteFill>
