@@ -5,25 +5,40 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Clock,
   HelpCircle,
   Home,
   ScanFace,
+  Send,
   ShieldCheck,
   User,
 } from "lucide-react";
 
-export type MobileScreenVariant = "home" | "face-scan" | "success";
+export type MobileScreenVariant = "home" | "face-scan" | "success" | "absence-notice" | "late-reason";
 
 export const MobileCheckinScreen: React.FC<{
   platform: "iphone" | "android";
   width: number;
   pulseFrame?: number;
   variant?: MobileScreenVariant;
-}> = ({ platform, width, pulseFrame = 0, variant = "home" }) => {
+  gpsDistMeters?: number;
+  faceStep?: 1 | 2;
+  absenceTab?: "absent" | "later";
+  absenceSent?: boolean;
+}> = ({
+  platform,
+  width,
+  pulseFrame = 0,
+  variant = "home",
+  gpsDistMeters = 18,
+  faceStep = 2,
+  absenceTab = "later",
+  absenceSent = false,
+}) => {
   const scale = width / 390;
   const height = Math.round(width * (844 / 390));
   const gpsPulse = 0.88 + Math.sin(pulseFrame / 10) * 0.12;
-  const scanPct = Math.min(100, Math.round(((pulseFrame % 90) / 70) * 100));
+  const scanPct = faceStep === 1 ? 54 : 100;
 
   return (
     <div
@@ -100,7 +115,7 @@ export const MobileCheckinScreen: React.FC<{
                 </div>
               </div>
 
-              {/* 202px Map Card */}
+              {/* 198px Map Card */}
               <div
                 style={{
                   position: "relative",
@@ -122,7 +137,6 @@ export const MobileCheckinScreen: React.FC<{
                     backgroundSize: "22px 22px",
                   }}
                 />
-                {/* Улицы */}
                 <div
                   style={{
                     position: "absolute",
@@ -216,9 +230,10 @@ export const MobileCheckinScreen: React.FC<{
                     fontWeight: 700,
                     color: "#111318",
                     boxShadow: "0 2px 8px rgba(16, 35, 120, 0.15)",
+                    fontVariantNumeric: "tabular-nums",
                   }}
                 >
-                  38 м до ворот
+                  {Math.round(gpsDistMeters)} м до ворот
                 </span>
 
                 {/* Верхний левый бейдж GPS */}
@@ -243,7 +258,6 @@ export const MobileCheckinScreen: React.FC<{
                   GPS ±6 м
                 </div>
 
-                {/* Координаты */}
                 <div
                   style={{
                     position: "absolute",
@@ -280,7 +294,7 @@ export const MobileCheckinScreen: React.FC<{
 
               {/* Дата + Белые крупные часы + Статус */}
               <div style={{ marginTop: 22, textAlign: "center" }}>
-                <div style={{ fontSize: 16.5, color: "#DCE5FF", fontWeight: 500 }}>Пятница, 11 декабря</div>
+                <div style={{ fontSize: 16.5, color: "#DCE5FF", fontWeight: 500 }}>Понедельник, 14 декабря</div>
                 <div
                   style={{
                     fontSize: 60,
@@ -323,7 +337,7 @@ export const MobileCheckinScreen: React.FC<{
               </div>
             </div>
 
-            {/* Нижний блок действий на белом фоне */}
+            {/* Нижний блок действий */}
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 11 }}>
               <div
                 style={{
@@ -350,7 +364,6 @@ export const MobileCheckinScreen: React.FC<{
                 Не смогу прийти или опоздаю
               </div>
 
-              {/* Нижняя панель из 3 табов (Главная · История · Профиль) */}
               <div
                 style={{
                   marginTop: 4,
@@ -410,7 +423,6 @@ export const MobileCheckinScreen: React.FC<{
             }}
           >
             <div>
-              {/* Header */}
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <div
                   style={{
@@ -446,32 +458,28 @@ export const MobileCheckinScreen: React.FC<{
                   justifyContent: "center",
                 }}
               >
-                {/* Силуэт лица + 68 точек распознавания */}
                 <svg width="210" height="260" viewBox="0 0 210 260" fill="none">
                   <circle cx="105" cy="96" r="46" fill="#334155" opacity="0.65" />
                   <path d="M40 236C40 194 69 166 105 166C141 166 170 194 170 236" fill="#334155" opacity="0.55" />
-                  {/* Векторная сетка лица */}
-                  <ellipse cx="105" cy="100" rx="34" ry="44" stroke="#60A5FA" strokeWidth="1.3" strokeDasharray="4 4" opacity="0.8" />
-                  <circle cx="91" cy="92" r="2.6" fill="#34D399" />
-                  <circle cx="119" cy="92" r="2.6" fill="#34D399" />
+                  <ellipse cx="105" cy="100" rx="34" ry="44" stroke="#60A5FA" strokeWidth="1.3" strokeDasharray="4 4" opacity="0.85" />
+                  <circle cx="91" cy="92" r="2.8" fill="#34D399" />
+                  <circle cx="119" cy="92" r="2.8" fill="#34D399" />
                   <path d="M105 94V108" stroke="#60A5FA" strokeWidth="1.6" strokeLinecap="round" />
                   <path d="M94 118C98 123 112 123 116 118" stroke="#34D399" strokeWidth="2.2" strokeLinecap="round" />
                 </svg>
 
-                {/* Овал распознавания (#1F9D5B) */}
                 <div
                   style={{
                     position: "absolute",
                     width: 214,
                     height: 282,
                     borderRadius: "50%",
-                    border: "3.5px solid #1F9D5B",
+                    border: `3.5px solid ${faceStep === 2 ? "#1F9D5B" : "#60A5FA"}`,
                     boxShadow: "0 0 0 9999px rgba(17, 19, 24, 0.42)",
                     transform: `scale(${0.99 + Math.sin(pulseFrame / 9) * 0.015})`,
                   }}
                 />
 
-                {/* Нижняя пилюля статуса */}
                 <div
                   style={{
                     position: "absolute",
@@ -497,8 +505,10 @@ export const MobileCheckinScreen: React.FC<{
                       fontWeight: 600,
                     }}
                   >
-                    <CheckCircle2 size={16} color="#34D399" />
-                    <span>Лицо найдено (2/2) · 98%</span>
+                    <CheckCircle2 size={16} color={faceStep === 2 ? "#34D399" : "#60A5FA"} />
+                    <span>
+                      {faceStep === 1 ? "Кадр 1 из 2 — не двигайтесь" : "Лицо найдено (2/2) · 98%"}
+                    </span>
                   </div>
                   <div
                     style={{
@@ -511,7 +521,7 @@ export const MobileCheckinScreen: React.FC<{
                   >
                     <div
                       style={{
-                        width: `${Math.max(45, scanPct)}%`,
+                        width: `${scanPct}%`,
                         height: "100%",
                         borderRadius: 9999,
                         backgroundColor: "#1F9D5B",
@@ -521,7 +531,6 @@ export const MobileCheckinScreen: React.FC<{
                 </div>
               </div>
 
-              {/* 3-шаговый прогресс-бар */}
               <div
                 style={{
                   marginTop: 22,
@@ -548,12 +557,42 @@ export const MobileCheckinScreen: React.FC<{
                   </div>
                 </div>
                 <div style={{ textAlign: "center" }}>
-                  <div style={{ height: 6, borderRadius: 9999, backgroundColor: "#2D5BEF" }} />
-                  <div style={{ marginTop: 6, fontSize: 13, fontWeight: 600, color: "#2D5BEF" }}>Лицо</div>
+                  <div
+                    style={{
+                      height: 6,
+                      borderRadius: 9999,
+                      backgroundColor: faceStep === 2 ? "#1F9D5B" : "#2D5BEF",
+                    }}
+                  />
+                  <div
+                    style={{
+                      marginTop: 6,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: faceStep === 2 ? "#14532D" : "#2D5BEF",
+                    }}
+                  >
+                    Лицо
+                  </div>
                 </div>
                 <div style={{ textAlign: "center" }}>
-                  <div style={{ height: 6, borderRadius: 9999, backgroundColor: "#E4E7EE" }} />
-                  <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500, color: "#5A606C" }}>Готово</div>
+                  <div
+                    style={{
+                      height: 6,
+                      borderRadius: 9999,
+                      backgroundColor: faceStep === 2 ? "#2D5BEF" : "#E4E7EE",
+                    }}
+                  />
+                  <div
+                    style={{
+                      marginTop: 6,
+                      fontSize: 13,
+                      fontWeight: faceStep === 2 ? 600 : 500,
+                      color: faceStep === 2 ? "#2D5BEF" : "#5A606C",
+                    }}
+                  >
+                    Готово
+                  </div>
                 </div>
               </div>
             </div>
@@ -641,7 +680,6 @@ export const MobileCheckinScreen: React.FC<{
                 Вовремя · за 12 мин до начала
               </div>
 
-              {/* Сводка отметки */}
               <div
                 style={{
                   marginTop: 34,
@@ -715,6 +753,324 @@ export const MobileCheckinScreen: React.FC<{
               <div style={{ marginTop: 10, fontSize: 13, color: "#5A606C" }}>
                 Возврат на главную через 5 сек…
               </div>
+            </div>
+          </div>
+        )}
+
+        {variant === "absence-notice" && (
+          <div
+            style={{
+              width: "100%",
+              height: "100%",
+              backgroundColor: "#ffffff",
+              padding: "52px 18px 24px",
+              boxSizing: "border-box",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+            }}
+          >
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: "9999px",
+                    backgroundColor: "#F1F2F5",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <ArrowLeft size={18} color="#111318" />
+                </div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: "#111318" }}>Предупредить школу</div>
+              </div>
+
+              {/* Переключатель Не приду / Приду позже */}
+              <div
+                style={{
+                  marginTop: 20,
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 4,
+                  padding: 4,
+                  borderRadius: 16,
+                  backgroundColor: "#F1F2F5",
+                }}
+              >
+                <div
+                  style={{
+                    height: 44,
+                    borderRadius: 12,
+                    backgroundColor: absenceTab === "absent" ? "#2D5BEF" : "transparent",
+                    color: absenceTab === "absent" ? "#ffffff" : "#3A3F4B",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 15,
+                    fontWeight: 600,
+                  }}
+                >
+                  Не приду
+                </div>
+                <div
+                  style={{
+                    height: 44,
+                    borderRadius: 12,
+                    backgroundColor: absenceTab === "later" ? "#2D5BEF" : "transparent",
+                    color: absenceTab === "later" ? "#ffffff" : "#3A3F4B",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 15,
+                    fontWeight: 600,
+                  }}
+                >
+                  Приду позже
+                </div>
+              </div>
+
+              {/* Когда */}
+              <div style={{ marginTop: 18 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: "#3A3F4B", marginBottom: 8 }}>Когда</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+                  {[
+                    { top: "Сегодня", sub: "14 дек.", active: false },
+                    { top: "Завтра", sub: "15 дек.", active: true },
+                    { top: "Другой", sub: "выбрать", active: false },
+                  ].map((d) => (
+                    <div
+                      key={d.top}
+                      style={{
+                        height: 58,
+                        borderRadius: 14,
+                        border: d.active ? "2px solid #2D5BEF" : "1px solid #DDE1E8",
+                        backgroundColor: d.active ? "#EEF2FE" : "#ffffff",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <span style={{ fontSize: 14, fontWeight: 600, color: "#111318" }}>{d.top}</span>
+                      <span style={{ fontSize: 11.5, color: "#5A606C" }}>{d.sub}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Причина */}
+              <div style={{ marginTop: 18 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: "#3A3F4B", marginBottom: 8 }}>Причина</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  {[
+                    { label: "По болезни", active: false },
+                    { label: "Отгул", active: false },
+                    { label: "По работе школы", active: true },
+                    { label: "Другое", active: false },
+                  ].map((r) => (
+                    <div
+                      key={r.label}
+                      style={{
+                        height: 46,
+                        borderRadius: 14,
+                        border: r.active ? "2px solid #2D5BEF" : "1px solid #DDE1E8",
+                        backgroundColor: r.active ? "#EEF2FE" : "#ffffff",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 13.5,
+                        fontWeight: 600,
+                        color: "#111318",
+                      }}
+                    >
+                      {r.label}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Комментарий */}
+              <div
+                style={{
+                  marginTop: 16,
+                  padding: "12px 14px",
+                  borderRadius: 14,
+                  border: "1px solid #DDE1E8",
+                  backgroundColor: "#F5F7FB",
+                  fontSize: 13.5,
+                  color: "#3A3F4B",
+                }}
+              >
+                Методический семинар в корпусе Б до 09:30
+              </div>
+            </div>
+
+            {absenceSent ? (
+              <div
+                style={{
+                  borderRadius: 18,
+                  backgroundColor: "#EAF6EF",
+                  border: "1.5px solid #1F9D5B",
+                  padding: "14px 16px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  color: "#14532D",
+                  fontSize: 15,
+                  fontWeight: 700,
+                }}
+              >
+                <CheckCircle2 size={18} color="#1F9D5B" />
+                <span>Заявка отправлена в школу</span>
+              </div>
+            ) : (
+              <div
+                style={{
+                  width: "100%",
+                  height: 58,
+                  borderRadius: 20,
+                  backgroundColor: "#2D5BEF",
+                  boxShadow: "0 10px 24px rgba(45, 91, 239, 0.3)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  color: "#ffffff",
+                  fontSize: 16,
+                  fontWeight: 600,
+                }}
+              >
+                <Send size={17} color="#ffffff" />
+                <span>Отправить администратору</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {variant === "late-reason" && (
+          <div
+            style={{
+              width: "100%",
+              height: "100%",
+              backgroundColor: "#ffffff",
+              padding: "46px 18px 24px",
+              boxSizing: "border-box",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+            }}
+          >
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: "9999px",
+                    backgroundColor: "#F1F2F5",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <ArrowLeft size={18} color="#111318" />
+                </div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: "#111318" }}>Почему опоздали?</div>
+              </div>
+
+              {/* Жёлтая сводка опоздания */}
+              <div
+                style={{
+                  marginTop: 18,
+                  borderRadius: 18,
+                  backgroundColor: "#FFF4E0",
+                  padding: "13px 16px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  color: "#7A4A00",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 15.5, fontWeight: 700 }}>Приход в 08:26</div>
+                  <div style={{ fontSize: 13, opacity: 0.9 }}>14 дек. · начало в 08:10</div>
+                </div>
+                <span
+                  style={{
+                    padding: "4px 10px",
+                    borderRadius: 9999,
+                    backgroundColor: "rgba(242, 165, 22, 0.25)",
+                    fontSize: 13,
+                    fontWeight: 700,
+                  }}
+                >
+                  +16 мин
+                </span>
+              </div>
+
+              {/* Варианты причины */}
+              <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
+                {[
+                  { label: "Пробки / транспорт", active: true },
+                  { label: "Семейные обстоятельства", active: false },
+                  { label: "Медицинская причина", active: false },
+                  { label: "Служебное поручение", active: false },
+                ].map((opt) => (
+                  <div
+                    key={opt.label}
+                    style={{
+                      height: 54,
+                      borderRadius: 16,
+                      border: opt.active ? "2px solid #2D5BEF" : "1px solid #DDE1E8",
+                      backgroundColor: opt.active ? "#EEF2FE" : "#ffffff",
+                      padding: "0 14px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      fontSize: 15.5,
+                      fontWeight: 500,
+                      color: "#111318",
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: "9999px",
+                        border: opt.active ? "6px solid #2D5BEF" : "2px solid #B8BFCC",
+                        backgroundColor: "#ffffff",
+                        boxSizing: "border-box",
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{opt.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div
+              style={{
+                width: "100%",
+                height: 58,
+                borderRadius: 20,
+                backgroundColor: "#2D5BEF",
+                boxShadow: "0 10px 24px rgba(45, 91, 239, 0.3)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                color: "#ffffff",
+                fontSize: 16,
+                fontWeight: 600,
+              }}
+            >
+              <Clock size={17} color="#ffffff" />
+              <span>Сохранить причину</span>
             </div>
           </div>
         )}

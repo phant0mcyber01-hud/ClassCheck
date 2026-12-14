@@ -1,18 +1,18 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, MapPin, ShieldCheck } from "lucide-react";
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { AnimatedCursor } from "../components/Cursor";
 import { APP_URL, GlowBackdrop, MacWindow } from "../components/DeviceFrames";
 import { GeofenceMapScreen } from "../components/screens/GeofenceMapScreen";
 import { PresenceDashboardScreen } from "../components/screens/PresenceDashboardScreen";
 
 /**
- * Сцена 2 (4–10с / локально 0–360f):
- * 0–225f  : Обновлённый экран «Сегодня» (градиент + белые карточки + филиалы) + зум и клик по «Отметить вручную»
- * 225–360f: Настройки школы и добавление филиалов на спутниковой карте Esri с 5-угольной геозоной
+ * Акт 4 (17.0–23.7с / глобально 1020–1420f / локально 0–400f):
+ * 0–195f   : Панель «Сегодня в школе» + наезд + клик по «Отметить вручную» (локально 120f = глоб 1140)
+ * 195–400f : Настройки школы и филиалов на спутниковой карте Esri с прорисовкой контура
  */
-export const Scene2Dashboard: React.FC = () => {
+export const Scene4AdminAndBranches: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -21,58 +21,62 @@ export const Scene2Dashboard: React.FC = () => {
     extrapolateRight: "clamp",
   });
 
-  // --- Подсцена 2A: Панель «Сегодня» + зум + клик (0..225f) ---
-  const tiltIn = spring({ frame, fps, config: { damping: 18, stiffness: 95 } });
-  const zoomToBtn = spring({
-    frame: Math.max(0, frame - 92),
-    fps,
-    config: { damping: 20, stiffness: 68, mass: 1.15 },
+  // --- Подсцена 4A: Панель «Сегодня» (0..195f) ---
+  const tiltIn = interpolate(frame, [0, 32], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
+  });
+  const zoomToBtn = interpolate(frame, [66, 114], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
   });
 
-  const tiltDeg = interpolate(tiltIn, [0, 1], [8, 0]);
+  const tiltDeg = interpolate(tiltIn, [0, 1], [10, 0]);
   const baseScale = interpolate(tiltIn, [0, 1], [0.9, 1]);
   const macroScale = interpolate(zoomToBtn, [0, 1], [1, 1.62]);
   const macroX = interpolate(zoomToBtn, [0, 1], [0, -355]);
   const macroY = interpolate(zoomToBtn, [0, 1], [0, 210]);
 
   const toastSpring = spring({
-    frame: Math.max(0, frame - 156),
+    frame: Math.max(0, frame - 124),
     fps,
     config: { damping: 14, stiffness: 150 },
   });
 
-  const dashFadeOut = interpolate(frame, [212, 228], [1, 0], {
+  const dashFadeOut = interpolate(frame, [182, 198], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  // --- Подсцена 2B: Настройки филиалов и спутниковая карта (222..360f) ---
+  // --- Подсцена 4B: Настройки филиалов и спутниковая карта (192..400f) ---
   const mapEnter = spring({
-    frame: Math.max(0, frame - 222),
+    frame: Math.max(0, frame - 192),
     fps,
     config: { damping: 18, stiffness: 95 },
   });
-  const mapZoom = spring({
-    frame: Math.max(0, frame - 248),
-    fps,
-    config: { damping: 22, stiffness: 65, mass: 1.1 },
+  const mapZoom = interpolate(frame, [224, 290], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
   });
   const mapCamScale = interpolate(mapZoom, [0, 1], [1.0, 1.28]);
   const mapCamX = interpolate(mapZoom, [0, 1], [0, -165]);
   const mapCamY = interpolate(mapZoom, [0, 1], [0, 20]);
 
   const mapBadgeSpring = spring({
-    frame: Math.max(0, frame - 266),
+    frame: Math.max(0, frame - 242),
     fps,
     config: { damping: 15, stiffness: 130 },
   });
   const polyProgress = spring({
-    frame: Math.max(0, frame - 226),
+    frame: Math.max(0, frame - 198),
     fps,
-    config: { damping: 20, stiffness: 65 },
+    config: { damping: 20, stiffness: 60 },
   });
 
-  const sceneExit = interpolate(frame, [346, 360], [1, 0], {
+  const sceneExit = interpolate(frame, [384, 400], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
@@ -81,8 +85,8 @@ export const Scene2Dashboard: React.FC = () => {
     <AbsoluteFill style={{ opacity: enterOpacity * sceneExit }}>
       <GlowBackdrop variant="dark" />
 
-      {/* ПОДСЦЕНА 2A: Панель «Сегодня» + клик + уведомление */}
-      {frame < 232 && (
+      {/* ПОДСЦЕНА 4A: Панель «Сегодня» */}
+      {frame < 200 && (
         <AbsoluteFill style={{ opacity: dashFadeOut }}>
           <div
             style={{
@@ -114,19 +118,18 @@ export const Scene2Dashboard: React.FC = () => {
               }}
             >
               <span style={{ width: 8, height: 8, borderRadius: "9999px", backgroundColor: "#7CF0A8" }} />
-              СЕГОДНЯ В ШКОЛЕ • ОБНОВЛЕНИЕ REALTIME
+              ПАНЕЛЬ АДМИНИСТРАТОРА • ПОСЕЩАЕМОСТЬ В РЕАЛЬНОМ ВРЕМЕНИ
             </div>
 
             <motion.div style={{ position: "absolute", left: 300, top: 108 }}>
               <MacWindow width={1320} theme="light" url={`${APP_URL}/presence`}>
                 <PresenceDashboardScreen
-                  clicked={frame >= 153}
+                  clicked={frame >= 121}
                   clickPulse={toastSpring}
                   radarFrame={frame}
                 />
 
-                {/* Изумрудная карточка-подтверждение */}
-                {frame >= 155 && (
+                {frame >= 123 && (
                   <motion.div
                     style={{
                       position: "absolute",
@@ -160,22 +163,22 @@ export const Scene2Dashboard: React.FC = () => {
               </MacWindow>
             </motion.div>
 
-            {/* Курсор внутри камеры -> кликает по «Отметить вручную» */}
+            {/* Курсор кликает на локальном 120f (глобально 1140) */}
             <AnimatedCursor
               waypoints={[
-                { frame: 105, x: 1140, y: 440 },
-                { frame: 146, x: 1500, y: 258 },
+                { frame: 76, x: 1140, y: 440 },
+                { frame: 114, x: 1500, y: 258 },
               ]}
-              clickFrames={[152]}
+              clickFrames={[120]}
               inverseScale={1 / (baseScale * macroScale)}
-              fadeOutAt={205}
+              fadeOutAt={172}
             />
           </div>
         </AbsoluteFill>
       )}
 
-      {/* ПОДСЦЕНА 2B: Филиалы школы + спутниковый контур */}
-      {frame >= 220 && (
+      {/* ПОДСЦЕНА 4B: Филиалы и спутниковая карта */}
+      {frame >= 190 && (
         <AbsoluteFill style={{ opacity: mapEnter }}>
           <div
             style={{
@@ -200,7 +203,6 @@ export const Scene2Dashboard: React.FC = () => {
             </motion.div>
           </div>
 
-          {/* Плавающая карточка-акцент в свободной нижней правой зоне */}
           <motion.div
             style={{
               position: "absolute",

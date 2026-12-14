@@ -2,20 +2,24 @@ import React from "react";
 import { MotionConfig } from "framer-motion";
 import { AbsoluteFill, Audio, Sequence, interpolate, staticFile } from "remotion";
 import { Scene1Intro } from "./scenes/Scene1Intro";
-import { Scene2Dashboard } from "./scenes/Scene2Dashboard";
-import { Scene3MobileAndBento } from "./scenes/Scene3MobileAndBento";
-import { Scene4Outro } from "./scenes/Scene4Outro";
+import { Scene2TeacherFlow } from "./scenes/Scene2TeacherFlow";
+import { Scene3Requests } from "./scenes/Scene3Requests";
+import { Scene4AdminAndBranches } from "./scenes/Scene4AdminAndBranches";
+import { Scene5ReportsAndBento } from "./scenes/Scene5ReportsAndBento";
+import { Scene6Outro } from "./scenes/Scene6Outro";
 
-const CLICK_FRAMES = [192, 392, 825, 1043];
-const CHIME_FRAMES = [395, 827];
-const WHOOSH_FRAMES = [74, 124, 238, 462, 598, 734, 898, 982];
+const CLICK_FRAMES = [248, 375, 790, 1140, 1525, 1700, 1985];
+const CHIME_FRAMES = [520, 815, 1143, 1528, 1703];
+const WHOOSH_FRAMES = [133, 190, 278, 408, 543, 678, 1018, 1213, 1418, 1593, 1798, 1908];
 
 /**
- * Промо-ролик АИС «Я Здесь» (18 секунд при 60 FPS = 1080 кадров).
- * - Scene 1 (0–4с): Новый интерфейс «Я Здесь» на 3 устройствах + обновлённый экран входа
- * - Scene 2 (4–10с): Панель «Сегодня» (реальное время) + мульти-филиалы и контур на карте Esri
- * - Scene 3 (10–15с): Сканер лица по камере + экран успеха + 2×3 Bento-сетка фич и RBAC
- * - Scene 4 (15–18с): Кинематографичный финал и бренд-экран «Я Здесь»
+ * Расширенный промо-ролик АИС «Я Здесь» (34 секунды при 60 FPS = 2040 кадров).
+ * - Акт 1 (0–4.7с): 3D Keynote Hero + кинетика + обновлённый вход
+ * - Акт 2 (4.7–11.3с): Полный путь отметки учителя на iPhone (GPS филиал -> Камера 128-D -> Успех)
+ * - Акт 3 (11.3–17.0с): Заявки учителей («Предупредить школу» и «Почему опоздали?»)
+ * - Акт 4 (17.0–23.7с): Панель «Сегодня в школе» + Филиалы и спутниковые контуры Esri
+ * - Акт 5 (23.7–30.0с): Кабинет Завуча (Отчёты + Excel) и 2×3 Bento-сетка RBAC и платформ
+ * - Акт 6 (30.0–34.0с): Кинематографичный финал и бренд-экран «Я Здесь»
  */
 export const ClassCheckPromo: React.FC = () => {
   return (
@@ -26,11 +30,11 @@ export const ClassCheckPromo: React.FC = () => {
           fontFamily: '"Onest", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif',
         }}
       >
-        <Sequence from={0} durationInFrames={1080} name="BGM Music">
+        <Sequence from={0} durationInFrames={2040} name="BGM Music 34s">
           <Audio
-            src={staticFile("assets/audio/bgm.wav")}
+            src={staticFile("assets/audio/bgm_34s.wav")}
             volume={(f) =>
-              interpolate(f, [0, 20, 1020, 1080], [0, 0.45, 0.45, 0], {
+              interpolate(f, [0, 30, 1940, 2040], [0, 0.55, 0.55, 0], {
                 extrapolateLeft: "clamp",
                 extrapolateRight: "clamp",
               })
@@ -56,17 +60,23 @@ export const ClassCheckPromo: React.FC = () => {
           </Sequence>
         ))}
 
-        <Sequence from={0} durationInFrames={240} name="1. Intro & New Login">
+        <Sequence from={0} durationInFrames={280} name="1. 3D Hero & Login">
           <Scene1Intro />
         </Sequence>
-        <Sequence from={240} durationInFrames={360} name="2. Presence & Multi-Branch Map">
-          <Scene2Dashboard />
+        <Sequence from={280} durationInFrames={400} name="2. Teacher Check-In & Face Scan Flow">
+          <Scene2TeacherFlow />
         </Sequence>
-        <Sequence from={600} durationInFrames={300} name="3. Face Scan & Bento Features">
-          <Scene3MobileAndBento />
+        <Sequence from={680} durationInFrames={340} name="3. Absence Notice & Late Reason">
+          <Scene3Requests />
         </Sequence>
-        <Sequence from={900} durationInFrames={180} name="4. Ya Zdes Finale">
-          <Scene4Outro />
+        <Sequence from={1020} durationInFrames={400} name="4. Presence Monitor & Multi-Branch Map">
+          <Scene4AdminAndBranches />
+        </Sequence>
+        <Sequence from={1420} durationInFrames={380} name="5. Zavuch Reports & RBAC Bento">
+          <Scene5ReportsAndBento />
+        </Sequence>
+        <Sequence from={1800} durationInFrames={240} name="6. Ya Zdes Finale">
+          <Scene6Outro />
         </Sequence>
       </AbsoluteFill>
     </MotionConfig>

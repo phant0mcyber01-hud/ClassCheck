@@ -8,195 +8,168 @@ import {
   Smartphone,
   UserCheck,
 } from "lucide-react";
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { AnimatedCursor } from "../components/Cursor";
-import { GlowBackdrop, PhoneFrame } from "../components/DeviceFrames";
+import { APP_URL, GlowBackdrop, MacWindow } from "../components/DeviceFrames";
 import { PlatformsPreviewMini, RequestsPreviewMini } from "../components/screens/BentoMiniScreens";
-import { MobileCheckinScreen } from "../components/screens/MobileCheckinScreen";
 import { YaZdesLogo } from "../components/screens/SharedSidebar";
+import { TimesheetScreen } from "../components/screens/TimesheetScreen";
 
 /**
- * Сцена 3 (10–15с / локально 0–300f):
- * 0–138f  : Светлый студийный экран с 2 смартфонами: Сканер лица (03-face-scan) + Успешная отметка (05-check-in-success)
- * 135–300f: Обновлённая 2×3 Bento-сетка фич «Я Здесь» с переключением роли RBAC курсором
+ * Акт 5 (23.7–30.0с / глобально 1420–1800f / локально 0–380f):
+ * 0–175f   : Интерфейс Завуча («Только Отчёты») + клик по «Скачать Excel» (локально 105f = глоб 1525)
+ * 175–380f : Итоговая 2×3 Bento-сетка возможностей и клик переключения ролей RBAC (локально 280f = глоб 1700)
  */
-export const Scene3MobileAndBento: React.FC = () => {
+export const Scene5ReportsAndBento: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // --- Подсцена 3A: Dual Phone Showcase (0..138f) ---
-  const enterLight = interpolate(frame, [0, 12], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const textSpring = spring({ frame: Math.max(0, frame - 4), fps, config: { damping: 16, stiffness: 120 } });
-  const iphoneSpring = spring({ frame: Math.max(0, frame - 8), fps, config: { damping: 15, stiffness: 100 } });
-  const androidSpring = spring({ frame: Math.max(0, frame - 16), fps, config: { damping: 15, stiffness: 100 } });
-  const floatPhone = Math.sin(frame / 18) * 6;
-  const exitLight = interpolate(frame, [126, 138], [1, 0], {
+  const enterOpacity = interpolate(frame, [0, 14], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  // --- Подсцена 3B: Bento 2x3 Grid (135..300f) ---
-  const bentoFrame = frame - 135;
+  // --- Подсцена 5A: Завуч / Отчёты + клик Скачать Excel (0..175f) ---
+  const repEnter = interpolate(frame, [0, 32], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
+  });
+  const repZoom = interpolate(frame, [52, 98], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
+  });
+  const repScale = interpolate(repZoom, [0, 1], [1, 1.24]);
+  const repX = interpolate(repZoom, [0, 1], [0, -145]);
+  const repY = interpolate(repZoom, [0, 1], [0, 75]);
+
+  const excelToast = spring({
+    frame: Math.max(0, frame - 108),
+    fps,
+    config: { damping: 14, stiffness: 150 },
+  });
+  const repFadeOut = interpolate(frame, [162, 176], [1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  // --- Подсцена 5B: 2×3 Bento-сетка (174..380f) ---
+  const bentoFrame = frame - 174;
   const cardSpring = (idx: number) =>
     spring({
-      frame: Math.max(0, bentoFrame - idx * 6),
+      frame: Math.max(0, bentoFrame - idx * 7),
       fps,
-      config: { damping: 16, stiffness: 135 },
+      config: { damping: 16, stiffness: 130 },
     });
 
-  // Интерактивное переключение роли в 4-й карточке на локальном кадре 225 (глобально 825)
+  // Клик переключателя RBAC на локальном 280f (глобально 1700)
   const roleToggleProgress = spring({
-    frame: Math.max(0, frame - 225),
+    frame: Math.max(0, frame - 280),
     fps,
     config: { damping: 15, stiffness: 160 },
   });
-  const isAdminSelected = frame >= 225;
+  const isAdminSelected = frame >= 280;
 
-  // Анимация SVG-геозон (основной корпус + филиал)
   const polyDraw = spring({
     frame: Math.max(0, bentoFrame - 12),
     fps,
     config: { damping: 20, stiffness: 80 },
   });
 
-  const sceneExit = interpolate(frame, [286, 300], [1, 0], {
+  const sceneExit = interpolate(frame, [364, 380], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
   return (
-    <AbsoluteFill style={{ opacity: sceneExit }}>
-      {/* ПОДСЦЕНА 3A: Сканер лица + Успешная отметка на двух смартфонах */}
-      {frame < 142 && (
-        <AbsoluteFill style={{ opacity: enterLight * exitLight }}>
-          <GlowBackdrop variant="light" />
+    <AbsoluteFill style={{ opacity: enterOpacity * sceneExit }}>
+      {/* ПОДСЦЕНА 5A: Кабинет Завуча «Только Отчёты» */}
+      {frame < 180 && (
+        <AbsoluteFill style={{ opacity: repFadeOut }}>
+          <GlowBackdrop variant="dark" />
           <div
             style={{
               position: "relative",
               width: "100%",
               height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "0 120px",
-              boxSizing: "border-box",
+              transform: `perspective(1600px) rotateX(${interpolate(repEnter, [0, 1], [9, 0])}deg) scale(${interpolate(repEnter, [0, 1], [0.92, 1]) * repScale}) translate3d(${repX}px, ${repY}px, 0)`,
+              transformOrigin: "center center",
             }}
           >
-            {/* Левая колонка */}
-            <motion.div
+            <div
               style={{
-                width: 730,
-                opacity: textSpring,
-                transform: `translateY(${interpolate(textSpring, [0, 1], [36, 0])}px)`,
+                position: "absolute",
+                top: 44,
+                left: "50%",
+                transform: "translateX(-50%)",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "7px 18px",
+                borderRadius: 9999,
+                backgroundColor: "rgba(42, 87, 236, 0.24)",
+                border: "1px solid rgba(96, 165, 250, 0.4)",
+                color: "#E2E8F0",
+                fontSize: 14,
+                fontWeight: 600,
+                letterSpacing: "0.05em",
+                opacity: 1 - repZoom,
               }}
             >
-              <div
-                style={{
-                  fontSize: 15,
-                  fontWeight: 700,
-                  letterSpacing: "0.12em",
-                  color: "#2D5BEF",
-                  marginBottom: 16,
-                }}
-              >
-                КАМЕРА + РАСПОЗНАВАНИЕ ЛИЦА • IPHONE И ANDROID
-              </div>
-              <div
-                style={{
-                  fontSize: 70,
-                  fontWeight: 800,
-                  letterSpacing: "-0.035em",
-                  lineHeight: 1.05,
-                  color: "#111318",
-                }}
-              >
-                Лицо + GPS — <span style={{ color: "#2D5BEF" }}>за 2 секунды.</span>
-              </div>
-              <div
-                style={{
-                  marginTop: 22,
-                  fontSize: 24,
-                  lineHeight: 1.45,
-                  color: "#4A5060",
-                  fontWeight: 500,
-                }}
-              >
-                Сверка по фронтальной камере (128-мерный вектор), 2 живых кадра против подмены фото, мгновенный старт без
-                зависаний и сбоев на iPhone.
-              </div>
-
-              <div
-                style={{
-                  marginTop: 34,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "12px 22px",
-                  borderRadius: 9999,
-                  backgroundColor: "#EAF6EF",
-                  border: "1px solid #A7F3D0",
-                  color: "#14532D",
-                  fontSize: 17,
-                  fontWeight: 700,
-                }}
-              >
-                <CheckCircle2 size={20} color="#1F9D5B" />
-                Корпус Б (14 м) • Лицо подтверждено: 98%
-              </div>
-            </motion.div>
-
-            {/* Правая колонка: 2 смартфона нового UI */}
-            <div style={{ position: "relative", width: 780, height: 860 }}>
-              {/* Задний телефон: Экран успеха 05-check-in-success */}
-              <motion.div
-                style={{
-                  position: "absolute",
-                  right: 20,
-                  top: 72 + floatPhone * 0.6,
-                  opacity: androidSpring,
-                  transform: `translateY(${interpolate(androidSpring, [0, 1], [110, 0])}px) rotate(4deg)`,
-                }}
-              >
-                <PhoneFrame width={320} variant="android">
-                  <MobileCheckinScreen
-                    platform="android"
-                    width={320}
-                    pulseFrame={frame}
-                    variant="success"
-                  />
-                </PhoneFrame>
-              </motion.div>
-
-              {/* Передний телефон: Живой сканер лица 03-face-scan */}
-              <motion.div
-                style={{
-                  position: "absolute",
-                  left: 35,
-                  top: 26 - floatPhone,
-                  opacity: iphoneSpring,
-                  transform: `translateY(${interpolate(iphoneSpring, [0, 1], [130, 0])}px) rotate(-2deg)`,
-                  zIndex: 10,
-                }}
-              >
-                <PhoneFrame width={345} variant="iphone">
-                  <MobileCheckinScreen
-                    platform="iphone"
-                    width={345}
-                    pulseFrame={frame}
-                    variant="face-scan"
-                  />
-                </PhoneFrame>
-              </motion.div>
+              КАБИНЕТ ЗАВУЧА • СТРОГО ОТЧЁТЫ И ТАБЕЛЬ EXCEL
             </div>
+
+            <div style={{ position: "absolute", left: 300, top: 108 }}>
+              <MacWindow width={1320} theme="light" url={`${APP_URL}/timesheet`}>
+                <TimesheetScreen excelClicked={frame >= 106} />
+
+                {frame >= 106 && (
+                  <motion.div
+                    style={{
+                      position: "absolute",
+                      right: 32,
+                      top: 215,
+                      zIndex: 40,
+                      padding: "13px 18px",
+                      borderRadius: 16,
+                      backgroundColor: "#0B1428",
+                      border: "2px solid #1F9D5B",
+                      boxShadow: "0 20px 45px rgba(4, 8, 20, 0.45)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      color: "#ffffff",
+                      opacity: excelToast,
+                      transform: `translateY(${interpolate(excelToast, [0, 1], [-10, 0])}px)`,
+                    }}
+                  >
+                    <CheckCircle2 size={20} color="#7CF0A8" />
+                    <div style={{ lineHeight: 1.35 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 700 }}>Табель сформирован: Декабрь.xlsx</div>
+                      <div style={{ fontSize: 11.5, color: "#A7F3D0" }}>Сводка + детализация по каждому дню</div>
+                    </div>
+                  </motion.div>
+                )}
+              </MacWindow>
+            </div>
+
+            {/* Курсор кликает по «Скачать Excel» (локально 105f = глоб 1525) */}
+            <AnimatedCursor
+              waypoints={[
+                { frame: 58, x: 960, y: 460 },
+                { frame: 99, x: 1344, y: 298 },
+              ]}
+              clickFrames={[105]}
+              inverseScale={1 / (interpolate(repEnter, [0, 1], [0.92, 1]) * repScale)}
+              fadeOutAt={148}
+            />
           </div>
         </AbsoluteFill>
       )}
 
-      {/* ПОДСЦЕНА 3B: Обновлённая 2×3 Bento-сетка фич «Я Здесь» */}
-      {frame >= 134 && (
+      {/* ПОДСЦЕНА 5B: 2×3 Bento-сетка возможностей */}
+      {frame >= 174 && (
         <AbsoluteFill style={{ backgroundColor: "#040814", padding: "76px 96px", boxSizing: "border-box" }}>
           <div
             style={{
@@ -209,7 +182,7 @@ export const Scene3MobileAndBento: React.FC = () => {
               position: "relative",
             }}
           >
-            {/* Карточка 1: Градиентная синяя ClassGate — Филиалы и контуры */}
+            {/* 1: Филиалы и контуры */}
             <motion.div
               style={{
                 borderRadius: 26,
@@ -233,7 +206,6 @@ export const Scene3MobileAndBento: React.FC = () => {
                 </div>
               </div>
               <svg width="100%" height="145" viewBox="0 0 360 140" fill="none">
-                {/* Основной полигон */}
                 <polygon
                   points="115,18 202,48 176,120 64,120 38,48"
                   fill="rgba(255,255,255,0.16)"
@@ -251,7 +223,6 @@ export const Scene3MobileAndBento: React.FC = () => {
                 ].map(([cx, cy], idx) => (
                   <circle key={idx} cx={cx} cy={cy} r={5.5 * polyDraw} fill="#ffffff" />
                 ))}
-                {/* Филиал №2 */}
                 <circle
                   cx="282"
                   cy="74"
@@ -268,7 +239,7 @@ export const Scene3MobileAndBento: React.FC = () => {
               </div>
             </motion.div>
 
-            {/* Карточка 2: Белая — Предупредить школу и опоздания */}
+            {/* 2: Заявки и опоздания */}
             <motion.div
               style={{
                 borderRadius: 26,
@@ -298,7 +269,7 @@ export const Scene3MobileAndBento: React.FC = () => {
               </div>
             </motion.div>
 
-            {/* Карточка 3: Тёмная — Камера + 128-D Распознавание */}
+            {/* 3: Камера + 128-D */}
             <motion.div
               style={{
                 borderRadius: 26,
@@ -322,14 +293,7 @@ export const Scene3MobileAndBento: React.FC = () => {
                   Вектор 128-D
                 </div>
               </div>
-              <div
-                style={{
-                  alignSelf: "center",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 18,
-                }}
-              >
+              <div style={{ alignSelf: "center", display: "flex", alignItems: "center", gap: 18 }}>
                 <YaZdesLogo size={96} inverted />
                 <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
                   <span
@@ -365,7 +329,7 @@ export const Scene3MobileAndBento: React.FC = () => {
               </div>
             </motion.div>
 
-            {/* Карточка 4: Интерактивное разделение ролей RBAC (клик на 225f!) */}
+            {/* 4: RBAC роли */}
             <motion.div
               style={{
                 borderRadius: 26,
@@ -435,7 +399,7 @@ export const Scene3MobileAndBento: React.FC = () => {
               </div>
             </motion.div>
 
-            {/* Карточка 5: Отчёты, Excel, PDF и Паспорт проекта */}
+            {/* 5: Табель / Excel / Паспорт PDF */}
             <motion.div
               style={{
                 borderRadius: 26,
@@ -460,7 +424,6 @@ export const Scene3MobileAndBento: React.FC = () => {
                 </div>
               </div>
 
-              {/* Живой график посещаемости */}
               <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 10, height: 112 }}>
                 {[56, 82, 68, 98, 76, 108, 88, 64, 96, 72, 92, 60].map((baseH, i) => {
                   const wave = Math.sin(bentoFrame / 7 + i * 0.6) * 0.25 + 0.8;
@@ -486,7 +449,7 @@ export const Scene3MobileAndBento: React.FC = () => {
               </div>
             </motion.div>
 
-            {/* Карточка 6: Белая — Все платформы */}
+            {/* 6: Все платформы */}
             <motion.div
               style={{
                 borderRadius: 26,
@@ -518,14 +481,13 @@ export const Scene3MobileAndBento: React.FC = () => {
             </motion.div>
           </div>
 
-          {/* Курсор нажимает переключатель ролей в 4-й карточке */}
           <AnimatedCursor
             waypoints={[
-              { frame: 185, x: 960, y: 360 },
-              { frame: 218, x: 356, y: 778 },
+              { frame: 235, x: 960, y: 360 },
+              { frame: 274, x: 356, y: 778 },
             ]}
-            clickFrames={[225]}
-            fadeOutAt={265}
+            clickFrames={[280]}
+            fadeOutAt={325}
           />
         </AbsoluteFill>
       )}

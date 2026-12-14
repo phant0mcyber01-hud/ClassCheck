@@ -6,30 +6,30 @@ import { APP_URL, GlowBackdrop } from "../components/DeviceFrames";
 import { YaZdesLogo } from "../components/screens/SharedSidebar";
 
 /**
- * Сцена 4 (15–18с / локально 0–180f):
- * 0–42f   : Белый ударный кадр «Точность до метра.»
- * 42–84f  : Тёмный ударный кадр «Порядок в каждой школе.»
- * 84–180f : Финальный бренд-экран «Я Здесь» с логотипом, фичами и CTA-кнопкой
+ * Акт 6 (30.0–34.0с / глобально 1800–2040f / локально 0–240f):
+ * 0–55f    : Белый ударный кадр «Точность до метра.»
+ * 55–110f  : Тёмный ударный кадр «Порядок в каждой школе.»
+ * 110–240f : Финальный бренд-экран «Я Здесь» с логотипом и кликом на CTA (локально 185f = глоб 1985)
  */
-export const Scene4Outro: React.FC = () => {
+export const Scene6Outro: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   const punch1 = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const punch2 = spring({ frame: Math.max(0, frame - 42), fps, config: { damping: 16, stiffness: 140 } });
+  const punch2 = spring({ frame: Math.max(0, frame - 55), fps, config: { damping: 16, stiffness: 140 } });
 
-  const finalEnter = spring({ frame: Math.max(0, frame - 84), fps, config: { damping: 15, stiffness: 110 } });
-  const ctaSpring = spring({ frame: Math.max(0, frame - 98), fps, config: { damping: 14, stiffness: 130 } });
+  const finalEnter = spring({ frame: Math.max(0, frame - 110), fps, config: { damping: 15, stiffness: 110 } });
+  const ctaSpring = spring({ frame: Math.max(0, frame - 128), fps, config: { damping: 14, stiffness: 130 } });
 
-  const ctaHoverClick = interpolate(frame, [142, 148, 175], [1, 0.94, 1], {
+  const ctaHoverClick = interpolate(frame, [184, 190, 225], [1, 0.94, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
   return (
     <AbsoluteFill>
-      {/* 0–42f: Белый экран */}
-      {frame < 42 && (
+      {/* 0–55f: Белый ударный экран */}
+      {frame < 55 && (
         <AbsoluteFill
           style={{
             backgroundColor: "#ffffff",
@@ -53,8 +53,8 @@ export const Scene4Outro: React.FC = () => {
         </AbsoluteFill>
       )}
 
-      {/* 42–84f: Тёмный экран */}
-      {frame >= 42 && frame < 84 && (
+      {/* 55–110f: Тёмный ударный экран */}
+      {frame >= 55 && frame < 110 && (
         <AbsoluteFill
           style={{
             backgroundColor: "#040814",
@@ -78,8 +78,8 @@ export const Scene4Outro: React.FC = () => {
         </AbsoluteFill>
       )}
 
-      {/* 84–180f: Финал с логотипом «Я Здесь» */}
-      {frame >= 84 && (
+      {/* 110–240f: Бренд-экран «Я Здесь» */}
+      {frame >= 110 && (
         <AbsoluteFill>
           <GlowBackdrop variant="brand" />
           <div
@@ -101,12 +101,12 @@ export const Scene4Outro: React.FC = () => {
                 marginBottom: 30,
               }}
             >
-              <YaZdesLogo size={108} />
+              <YaZdesLogo size={112} />
             </motion.div>
 
             <motion.div
               style={{
-                fontSize: 92,
+                fontSize: 94,
                 fontWeight: 800,
                 letterSpacing: "-0.035em",
                 color: "#ffffff",
@@ -126,14 +126,13 @@ export const Scene4Outro: React.FC = () => {
                 transform: `translateY(${interpolate(finalEnter, [0, 1], [18, 0])}px)`,
               }}
             >
-              Камера + Лицо • Филиалы на карте • Отчёты завучу и Excel
+              Камера 128-D • Филиалы школы • Роли RBAC • Отчёты Excel и PDF
             </motion.div>
 
-            {/* Белая pill-кнопка CTA */}
             <motion.div
               style={{
                 marginTop: 42,
-                padding: "18px 36px",
+                padding: "18px 38px",
                 borderRadius: 9999,
                 backgroundColor: "#ffffff",
                 color: "#111318",
@@ -157,16 +156,16 @@ export const Scene4Outro: React.FC = () => {
                 color: "rgba(220, 229, 255, 0.72)",
               }}
             >
-              АИС «Я ЗДЕСЬ» • 1920×1080 • 60 FPS
+              АИС «Я ЗДЕСЬ» • 1920×1080 • 60 FPS • 34 СЕКУНДЫ
             </div>
           </div>
 
           <AnimatedCursor
             waypoints={[
-              { frame: 105, x: 1280, y: 920 },
-              { frame: 138, x: 1030, y: 726 },
+              { frame: 140, x: 1280, y: 920 },
+              { frame: 179, x: 1020, y: 726 },
             ]}
-            clickFrames={[143]}
+            clickFrames={[185]}
           />
         </AbsoluteFill>
       )}
